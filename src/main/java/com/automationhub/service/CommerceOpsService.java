@@ -1,0 +1,1341 @@
+package com.automationhub.service;
+
+import com.automationhub.commerce.CagCommerceClient;
+import com.automationhub.commerce.CommerceException;
+import com.automationhub.commerce.OccChannel;
+import com.automationhub.config.CommerceProperties;
+import com.automationhub.dto.CommerceRequest;
+import com.automationhub.dto.CommerceTargetResponse;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CommerceOpsService {
+
+    private static final long CIAM_CODE_CACHE_MS = 60_000L;
+
+    private final CommerceProperties commerceProperties;
+    private final CagCommerceClient client;
+    private final ObjectMapper objectMapper;
+    private final ConcurrentHashMap<String, Object> ciamLocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CachedCiam> ciamByCode = new ConcurrentHashMap<>();
+
+    public List<CommerceTargetResponse> targets() {
+        List<CommerceTargetResponse> items = new ArrayList<>();
+        commerceProperties.getTargets().forEach((id, target) -> items.add(CommerceTargetResponse.builder()
+                .id(id)
+                .name(StringUtils.hasText(target.getName()) ? target.getName() : id.toUpperCase())
+                .hostBase(target.getHostBase())
+                .tokenUrl(target.getTokenUrl())
+                .ciamLoginUrl(target.getCiamLoginUrl())
+                .preferRedirect(target.getPreferRedirect())
+                .site(target.getSite())
+                .wechatEnabled(target.isWechatEnabled())
+                .build()));
+        return items;
+    }
+
+    public Map<String, Object> appToken(CommerceRequest request) {
+        CommerceProperties.Target used = target(request);
+        String token = client.appToken(used);
+        return guestSession(request, used, token);
+    }
+
+    public Map<String, Object> ciam(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getCode())) {
+            throw new CommerceException("CIAM auth code is required (same as cagdevsf /login?code=)");
+        }
+        String code = request.getCode().trim();
+        CachedCiam cached = cachedCiam(code);
+        if (cached != null) {
+            return new LinkedHashMap<>(cached.session);
+        }
+        Object lock = ciamLocks.computeIfAbsent(code, key -> new Object());
+        try {
+            synchronized (lock) {
+                cached = cachedCiam(code);
+                if (cached != null) {
+                    return new LinkedHashMap<>(cached.session);
+                }
+                Map<String, Object> session = exchangeCiam(request, code);
+                if (!Boolean.TRUE.equals(session.get("reauth"))) {
+                    ciamByCode.put(code, new CachedCiam(session));
+                }
+                return session;
+            }
+        } finally {
+            ciamLocks.remove(code, lock);
+        }
+    }
+
+    private Map<String, Object> exchangeCiam(CommerceRequest request, String code) {
+        CommerceProperties.Target target = target(request);
+        String app;
+        try {
+            app = appTokenForTarget(request, target);
+        } catch (CommerceException exception) {
+            log.warn("OCC app token failed before CIAM exchange: {}", exception.getMessage());
+            return reauthSession(request, target, exception.getMessage());
+        }
+        CommerceException hybrisFailure = null;
+        try {
+            JsonNode raw = client.ciamToken(target, app, code);
+            Map<String, Object> hybris = hybrisCiamSession(request, target, raw, app);
+            if (hybris != null) {
+                return hybris;
+            }
+            log.warn("Hybris /ciam/token returned no access token, trying OIDC");
+        } catch (CommerceException exception) {
+            hybrisFailure = exception;
+            if (ciamCodeAlreadyUsed(exception.getMessage())) {
+                log.warn("Hybris already consumed CIAM code, skipping OIDC: {}", exception.getMessage());
+                return reauthSession(request, target, exception.getMessage());
+            }
+            log.warn("Hybris /ciam/token failed, trying OIDC: {}", exception.getMessage());
+        }
+        try {
+            return oidcCiamSession(request, target, app, code);
+        } catch (CommerceException exception) {
+            String detail = hybrisFailure == null
+                    ? exception.getMessage()
+                    : hybrisFailure.getMessage() + " | " + exception.getMessage();
+            log.warn("CIAM OIDC failed, clearing session and requesting reauth: {}", detail);
+            return reauthSession(request, target, detail);
+        }
+    }
+
+    private CachedCiam cachedCiam(String code) {
+        CachedCiam cached = ciamByCode.get(code);
+        if (cached == null) {
+            return null;
+        }
+        if (System.currentTimeMillis() - cached.atMillis > CIAM_CODE_CACHE_MS) {
+            ciamByCode.remove(code, cached);
+            return null;
+        }
+        return cached;
+    }
+
+    private static boolean ciamCodeAlreadyUsed(String message) {
+        if (message == null) {
+            return false;
+        }
+        String lower = message.toLowerCase();
+        return lower.contains("invalid_grant")
+                || lower.contains("getciamaccesstokenresponsedata")
+                || lower.contains("nullpointererror")
+                || lower.contains("authorization code")
+                || lower.contains("expected a string but was begin_object");
+    }
+
+    private Map<String, Object> hybrisCiamSession(CommerceRequest request, CommerceProperties.Target target,
+                                                  JsonNode raw, String guestToken) {
+        String access = raw.path("ciamAccessTokenResponseData").path("accessToken").asText(null);
+        if (!StringUtils.hasText(access)) {
+            access = raw.path("access_token").asText(null);
+        }
+        if (!StringUtils.hasText(access)) {
+            return null;
+        }
+        String uid = raw.path("ciamUID").asText(null);
+        if (!StringUtils.hasText(uid)) {
+            uid = client.jwtClaim(access, "ciam_uid");
+        }
+        if (!StringUtils.hasText(uid)) {
+            uid = client.jwtClaim(access, "UID");
+        }
+        String email = client.emailLike(client.firstText(raw, "email", "ciamEmail", "displayUid"));
+        if (email == null) {
+            email = client.ciamEmailFrom(raw, raw.path("ciamAccessTokenResponseData"), access);
+        }
+        Map<String, Object> result = sessionIdentity(request, target, access, guestToken, access, uid, email, "hybris-ciam");
+        result.put("raw", raw);
+        enrichShopperIdentity(result, target, access, uid);
+        return result;
+    }
+
+    private Map<String, Object> oidcCiamSession(CommerceRequest request, CommerceProperties.Target target,
+                                                String appToken, String code) {
+        if (!StringUtils.hasText(commerceProperties.getCiamClientSecret())) {
+            throw new CommerceException("Hybris /ciam/token failed and CIAM_OIDC_CLIENT_SECRET is not set");
+        }
+        JsonNode oidc = client.ciamOidcToken(code, target.getPreferRedirect());
+        String ciamAccess = oidc.path("access_token").asText(null);
+        if (!StringUtils.hasText(ciamAccess)) {
+            throw new CommerceException("CIAM OIDC token missing access_token: " + oidc);
+        }
+        JsonNode userinfo = null;
+        try {
+            userinfo = client.ciamUserinfo(ciamAccess);
+        } catch (CommerceException ignored) {
+            // UID often lives on id_token even if userinfo is blocked
+        }
+        String uid = client.ciamUidFrom(oidc, userinfo);
+        if (!StringUtils.hasText(uid)) {
+            throw new CommerceException("CIAM login succeeded but UID was not in token/userinfo");
+        }
+        String email = client.ciamEmailFrom(oidc, userinfo, ciamAccess);
+        Map<String, Object> result = sessionIdentity(request, target, appToken, appToken, ciamAccess, uid, email, "ciam-oidc");
+        result.put("raw", oidc);
+        enrichShopperIdentity(result, target, appToken, uid);
+        return result;
+    }
+
+    private Map<String, Object> sessionIdentity(CommerceRequest request, CommerceProperties.Target target,
+                                                String occToken, String guestToken, String userToken,
+                                                String uid, String email, String loginMode) {
+        String resolvedUid = StringUtils.hasText(uid) ? uid : "current";
+        String clientId = firstNonBlank(client.jwtClientId(occToken), target.getClientId());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("env", env(request));
+        result.put("channel", OccChannel.fromClientId(clientId));
+        result.put("clientId", clientId);
+        result.put("token", occToken);
+        result.put("guestToken", guestToken);
+        result.put("userToken", userToken);
+        result.put("userId", resolvedUid);
+        result.put("ciamUid", resolvedUid);
+        if (StringUtils.hasText(email)) {
+            result.put("email", email);
+        }
+        Long expiresAt = client.jwtEpochMillis(userToken, "exp");
+        if (expiresAt != null) {
+            result.put("userTokenExpiresAt", expiresAt);
+        }
+        result.put("hostBase", target.getHostBase());
+        result.put("ciamLoginUrl", target.getCiamLoginUrl());
+        result.put("preferRedirect", target.getPreferRedirect());
+        result.put("loginMode", loginMode);
+        return result;
+    }
+
+    private void enrichShopperIdentity(Map<String, Object> result, CommerceProperties.Target target,
+                                       String occToken, String uid) {
+        if (StringUtils.hasText((String) result.get("email"))) {
+            return;
+        }
+        String profileUser = StringUtils.hasText(uid) && !"anonymous".equalsIgnoreCase(uid) ? uid : "current";
+        try {
+            JsonNode user = client.userProfile(target, occToken, profileUser);
+            String email = client.emailLike(client.firstText(user, "displayUid", "email", "uid"));
+            if (StringUtils.hasText(email)) {
+                result.put("email", email);
+            }
+            String name = client.firstText(user, "name");
+            if (StringUtils.hasText(name)) {
+                result.put("name", name);
+            }
+            String profileUid = client.firstText(user, "uid", "customerId");
+            if (StringUtils.hasText(profileUid) && ("current".equals(result.get("ciamUid")) || !StringUtils.hasText(uid))) {
+                result.put("userId", profileUid);
+                result.put("ciamUid", profileUid);
+            }
+        } catch (CommerceException ignored) {
+            // email/uid already come from CIAM when OCC /users is blocked
+        }
+    }
+
+    public Map<String, Object> shopperProfile(CommerceRequest request) {
+        CommerceProperties.Target target = target(request);
+        String occToken = token(request);
+        String uid = user(request);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("env", env(request));
+        result.put("userId", uid);
+        result.put("ciamUid", uid);
+        result.put("channel", OccChannel.fromClientId(firstNonBlank(client.jwtClientId(occToken), target.getClientId())));
+        result.put("clientId", firstNonBlank(client.jwtClientId(occToken), target.getClientId()));
+        enrichShopperIdentity(result, target, occToken, uid);
+        return result;
+    }
+
+    public JsonNode shopperOccProfile(CommerceRequest request) {
+        String fields = StringUtils.hasText(request.getFields()) ? request.getFields() : "FULL";
+        return client.userProfile(target(request), token(request), user(request), fields);
+    }
+
+    public Map<String, Object> sessionFromUserToken(CommerceRequest request) {
+        if (request == null || !StringUtils.hasText(request.getToken())) {
+            throw new CommerceException("Paste a CIAM/OCC user access token.");
+        }
+        CommerceProperties.Target target = target(request);
+        String occToken = CagCommerceClient.bearer(request.getToken());
+        String jwtClient = client.jwtClientId(occToken);
+        if (StringUtils.hasText(jwtClient)) {
+            target.setClientId(jwtClient);
+        }
+        String uid = jwtShopperUid(occToken);
+        String email = client.emailLike(client.jwtClaim(occToken, "email"));
+        if (!StringUtils.hasText(email)) {
+            email = client.emailLike(client.jwtClaim(occToken, "preferred_username"));
+        }
+        if (!StringUtils.hasText(email)) {
+            email = client.emailLike(client.jwtClaim(occToken, "user_name"));
+        }
+        Map<String, Object> result = sessionIdentity(request, target, occToken, occToken, occToken,
+                StringUtils.hasText(uid) ? uid : "current", email, "pasted-user-token");
+        enrichShopperIdentity(result, target, occToken, String.valueOf(result.get("userId")));
+        String userId = String.valueOf(result.getOrDefault("userId", ""));
+        if (!StringUtils.hasText(userId) || "anonymous".equalsIgnoreCase(userId) || "current".equalsIgnoreCase(userId)) {
+            throw new CommerceException("Token did not resolve a shopper on " + env(request)
+                    + ". Paste a user OCC token for this env, not the guest/app token.");
+        }
+        return result;
+    }
+
+    private String jwtShopperUid(String jwt) {
+        for (String claim : List.of("user_name", "userId", "uid", "ciam_uid", "sub", "preferred_username")) {
+            String value = client.jwtClaim(jwt, claim);
+            if (StringUtils.hasText(value) && !"anonymous".equalsIgnoreCase(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private Map<String, Object> reauthSession(CommerceRequest request, CommerceProperties.Target target, String error) {
+        String token;
+        try {
+            token = client.appToken(target);
+        } catch (CommerceException exception) {
+            token = "";
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("env", env(request));
+        result.put("channel", OccChannel.fromClientId(firstNonBlank(client.jwtClientId(token), target.getClientId())));
+        result.put("clientId", firstNonBlank(client.jwtClientId(token), target.getClientId()));
+        result.put("token", token);
+        result.put("guestToken", token);
+        result.put("userId", "anonymous");
+        result.put("reauth", true);
+        result.put("loginMode", "reauth");
+        result.put("ciamLoginUrl", target.getCiamLoginUrl());
+        result.put("preferRedirect", target.getPreferRedirect());
+        result.put("hostBase", target.getHostBase());
+        result.put("error", error);
+        return result;
+    }
+
+    private static final class CachedCiam {
+        private final Map<String, Object> session;
+        private final long atMillis = System.currentTimeMillis();
+
+        private CachedCiam(Map<String, Object> session) {
+            this.session = new LinkedHashMap<>(session);
+        }
+    }
+
+    public JsonNode search(CommerceRequest request) {
+        return withCatalogToken(request, token -> client.search(
+                target(request),
+                token,
+                request.getQuery(),
+                request.getPageSize(),
+                request.getCurrentPage(),
+                fields(request)));
+    }
+
+    public JsonNode product(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getProductCode())) {
+            throw new CommerceException("productCode is required");
+        }
+        return withCatalogToken(request, token ->
+                client.product(target(request), token, request.getProductCode().trim(), fields(request)));
+    }
+
+    public JsonNode createCart(CommerceRequest request) {
+        JsonNode cart = client.createCart(target(request), token(request), user(request));
+        return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+    }
+
+    public JsonNode getCart(CommerceRequest request) {
+        try {
+            JsonNode cart = client.getCart(target(request), token(request), user(request), requestedCart(request));
+            return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+        } catch (CommerceException exception) {
+            if (!client.isCartNotFound(exception) || client.anonymousUser(user(request))) {
+                throw exception;
+            }
+            JsonNode cart = restoreRegisteredCart(request, true);
+            return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+        }
+    }
+
+    public JsonNode addEntry(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getProductCode())) {
+            throw new CommerceException("offer code is required (Postman codes=offer_xxxxx, not MP JSON)");
+        }
+        long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
+        String cartId = resolveCartId(request, true);
+        try {
+            return stampCartId(client.addEntry(
+                    target(request),
+                    token(request),
+                    user(request),
+                    cartId,
+                    request.getProductCode().trim(),
+                    qty,
+                    request.getCheckoutType(),
+                    request.getPwpCode()), cartId, null);
+        } catch (CommerceException exception) {
+            if (!client.isCartNotFound(exception)) {
+                throw exception;
+            }
+            JsonNode cart = restoreRegisteredCart(request, true);
+            String fresh = client.cartIdForUser(cart, user(request));
+            if (!StringUtils.hasText(fresh)) {
+                throw exception;
+            }
+            request.setCartId(fresh);
+            return stampCartId(client.addEntry(
+                    target(request),
+                    token(request),
+                    user(request),
+                    fresh,
+                    request.getProductCode().trim(),
+                    qty,
+                    request.getCheckoutType(),
+                    request.getPwpCode()), fresh, cart);
+        }
+    }
+
+    public JsonNode patchQty(CommerceRequest request) {
+        if (request.getEntryNumber() == null) {
+            throw new CommerceException("entryNumber is required");
+        }
+        long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
+        return client.patchQty(target(request), token(request), user(request), cart(request), request.getEntryNumber(), qty);
+    }
+
+    public JsonNode removeEntry(CommerceRequest request) {
+        if (request.getEntryNumber() == null) {
+            throw new CommerceException("entryNumber is required");
+        }
+        client.removeEntry(target(request), token(request), user(request), cart(request), request.getEntryNumber());
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode applyVoucher(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getVoucherId())) {
+            throw new CommerceException("voucherId is required");
+        }
+        client.applyVoucher(target(request), token(request), user(request), cart(request), request.getVoucherId().trim());
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode deleteVoucher(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getVoucherId())) {
+            throw new CommerceException("voucherId is required");
+        }
+        client.deleteVoucher(target(request), token(request), user(request), cart(request), request.getVoucherId().trim());
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode rewardDetails(CommerceRequest request) {
+        return client.rewardDetails(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode applyRewardPoints(CommerceRequest request) {
+        if (request.getRedemptionValue() == null || request.getRedemptionValue() <= 0) {
+            throw new CommerceException("redemptionValue in SGD is required");
+        }
+        client.applyRewardPoints(
+                target(request),
+                token(request),
+                user(request),
+                cart(request),
+                request.getRedemptionValue(),
+                request.getRedemptionCycle());
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode resetRewardPoints(CommerceRequest request) {
+        client.resetRewardPoints(target(request), token(request), user(request), cart(request));
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode applySkyTrax(CommerceRequest request) {
+        if (request.getRedemptionValue() == null || request.getRedemptionValue() <= 0) {
+            throw new CommerceException("redemptionValue in SGD is required");
+        }
+        client.applySkyTrax(target(request), token(request), user(request), cart(request), request.getRedemptionValue());
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode resetSkyTrax(CommerceRequest request) {
+        client.resetSkyTrax(target(request), token(request), user(request), cart(request));
+        return client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode redeemSkyTrax(CommerceRequest request) {
+        JsonNode redeemed = client.redeemSkyTrax(target(request), token(request), user(request), cart(request));
+        requireOccOk(redeemed, "redeemSkyTraxVoucher");
+        return redeemed != null && (redeemed.has("guid") || redeemed.has("code") || redeemed.has("entries"))
+                ? redeemed
+                : client.getCart(target(request), token(request), user(request), cart(request));
+    }
+
+    private void requireOccOk(JsonNode node, String action) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return;
+        }
+        if (node.has("errors") && node.get("errors").isArray() && node.get("errors").size() > 0) {
+            throw new CommerceException(action + " failed: " + node.get("errors"));
+        }
+        String status = node.path("status").asText("");
+        if (StringUtils.hasText(status)
+                && ("FAILURE".equalsIgnoreCase(status) || "FAILED".equalsIgnoreCase(status) || "ERROR".equalsIgnoreCase(status))) {
+            String detail = node.path("message").asText(node.path("error").asText(node.path("respDesc").asText("")));
+            throw new CommerceException(action + " " + status + (StringUtils.hasText(detail) ? " " + detail : ""));
+        }
+        if (node.path("error").isTextual() && StringUtils.hasText(node.path("error").asText())) {
+            throw new CommerceException(action + " failed: " + node.path("error").asText());
+        }
+    }
+
+    public JsonNode deliveryOptions(CommerceRequest request) {
+        return client.deliveryOptions(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode createDeliveryAddress(CommerceRequest request) {
+        return client.createDeliveryAddress(target(request), token(request), user(request), cart(request), request);
+    }
+
+    public JsonNode saveHomeDelivery(CommerceRequest request) {
+        JsonNode options = client.deliveryOptions(target(request), token(request), user(request), cart(request));
+        JsonNode address = client.createDeliveryAddress(target(request), token(request), user(request), cart(request), request);
+        String addressId = address.path("id").asText(null);
+        if (!StringUtils.hasText(addressId)) {
+            throw new CommerceException("Delivery address created without id: " + address);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("addressId", addressId);
+        List<Map<String, Object>> shipping = shippingOptionsFrom(options);
+        if (shipping.isEmpty()) {
+            throw new CommerceException("getDeliveryOptions returned no shipping option/date — cannot saveDeliveryDetails");
+        }
+        body.put("shippingOptions", shipping);
+        return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
+    }
+
+    public JsonNode validateCart(CommerceRequest request) {
+        return client.validateCart(target(request), token(request), user(request), cart(request));
+    }
+
+    private List<Map<String, Object>> shippingOptionsFrom(JsonNode options) {
+        List<Map<String, Object>> shipping = new ArrayList<>();
+        JsonNode list = options.path("shippingOptions");
+        if (!list.isArray()) {
+            return shipping;
+        }
+        for (JsonNode option : list) {
+            String shippingCode = nodeCode(option.path("code"));
+            if (!StringUtils.hasText(shippingCode)) {
+                continue;
+            }
+            Map<String, Object> detail = new LinkedHashMap<>();
+            for (JsonNode delivery : deliveryNodes(option)) {
+                String date = occDate(delivery.path("earliestDeliveryDate").asText(null));
+                if (!StringUtils.hasText(date)) {
+                    date = occDate(delivery.path("latestDeliveryDate").asText(null));
+                }
+                String detailCode = nodeCode(delivery.path("code"));
+                if (!StringUtils.hasText(date) || !StringUtils.hasText(detailCode)) {
+                    continue;
+                }
+                detail.put("code", detailCode);
+                detail.put("deliveryDate", date);
+                String slot = firstActiveSlot(delivery);
+                if (StringUtils.hasText(slot)) {
+                    detail.put("deliverySlot", slot);
+                }
+                break;
+            }
+            if (!detail.containsKey("code")) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("code", shippingCode);
+            row.put("deliveryDetail", detail);
+            shipping.add(row);
+        }
+        return shipping;
+    }
+
+    public JsonNode saveDelivery(CommerceRequest request) {
+        if (request.getDelivery() == null || request.getDelivery().isEmpty()) {
+            throw new CommerceException("delivery payload is required");
+        }
+        JsonNode live = client.deliveryOptions(target(request), token(request), user(request), cart(request));
+        Map<String, Object> body = normalizeSaveDelivery(request.getDelivery(), live);
+        log.info("OCC saveDeliveryDetails payload={}", body);
+        return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
+    }
+
+    public JsonNode saveCollection(CommerceRequest request) {
+        Map<String, Object> incoming = request.getCollection() == null ? Map.of() : request.getCollection();
+        JsonNode live = client.deliveryOptions(target(request), token(request), user(request), cart(request));
+        Map<String, Object> body = normalizeSaveLandside(incoming, live, request);
+        log.info("OCC saveLandsideDeliveryInfo payload={} collectionDetails={}", body, collectionSummary(live));
+        JsonNode saved = client.saveCollection(target(request), token(request), user(request), cart(request), body);
+        String message = saved.path("message").asText("");
+        if (message.toLowerCase().contains("internal server error") || saved.has("errors")) {
+            throw new CommerceException("saveLandsideDeliveryInfo failed: " + saved + " payload=" + body);
+        }
+        return saved;
+    }
+
+    public JsonNode searchFlights(CommerceRequest request) {
+        return client.searchFlights(
+                target(request),
+                token(request),
+                request.getFlightType(),
+                request.getFlightNumber(),
+                request.getFormattedDate());
+    }
+
+    public JsonNode saveFlight(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getFlightNumber()) || !StringUtils.hasText(request.getFlightType())) {
+            throw new CommerceException("flightNumber and flightType are required");
+        }
+        return client.saveFlight(
+                target(request),
+                token(request),
+                user(request),
+                cart(request),
+                request.getFlightNumber().trim(),
+                request.getScheduledTime(),
+                request.getFlightType().trim(),
+                request.getFormattedDate());
+    }
+
+    public JsonNode addresses(CommerceRequest request) {
+        return client.addresses(target(request), token(request), user(request));
+    }
+
+    public JsonNode preparePayment(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getEncryptedValue()) && !"creditcard".equalsIgnoreCase(blankTo(request.getPaymentType(), "creditcard"))) {
+            // non-card modes (alipay etc) only need paymentType
+        }
+        if ("creditcard".equalsIgnoreCase(blankTo(request.getPaymentType(), "creditcard"))
+                && !StringUtils.hasText(request.getEncryptedValue())) {
+            throw new CommerceException("Card PAN cannot be sent in clear. Encrypt with My2c2p JS first, then POST encryptedValue (same as cagdevsf checkout.js).");
+        }
+        LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        put(form, "encryptedValue", request.getEncryptedValue());
+        put(form, "maskedCardNumber", request.getMaskedCardNumber());
+        put(form, "expMonthCardInfo", request.getExpMonthCardInfo());
+        put(form, "expYearCardInfo", request.getExpYearCardInfo());
+        form.add("paymentType", blankTo(request.getPaymentType(), "creditcard"));
+        form.add("storeCard", blankTo(request.getStoreCard(), "N"));
+        form.add("isIPP", blankTo(request.getIsIPP(), "N"));
+        put(form, "cardHolderName", request.getCardHolderName());
+        put(form, "lang", blankTo(request.getLang(), "en"));
+        if (!"creditcard".equalsIgnoreCase(blankTo(request.getPaymentType(), "creditcard"))) {
+            form.add("v3n6h1l5", blankTo(request.getV3n6h1l5(), "false"));
+        }
+        return client.preparePayment(target(request), token(request), user(request), cart(request), form);
+    }
+
+    public JsonNode messageRelay(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getInvoiceId())) {
+            throw new CommerceException("invoiceId is required (2C2P paymentResponse.invoiceNo)");
+        }
+        return client.messageRelay(request.getInvoiceId().trim());
+    }
+
+    public JsonNode backEndPlaceOrder(CommerceRequest request) {
+        if (request.getPayload() == null || request.getPayload().isEmpty()) {
+            throw new CommerceException("2C2P callback payload is required (same AWS messageRelay body cagdevsf posts to backEndPlaceOrder)");
+        }
+        return client.backEndPlaceOrder(target(request), request.getToken(), request.getPayload());
+    }
+
+    public JsonNode frontEndValidate(CommerceRequest request) {
+        return client.frontEndValidate(target(request), token(request), user(request), cart(request), request.getPaymentResponse());
+    }
+
+    public JsonNode checkOrder(CommerceRequest request) {
+        return client.checkOrder(target(request), token(request), user(request), cart(request));
+    }
+
+    public JsonNode orders(CommerceRequest request) {
+        return client.orders(target(request), token(request), user(request));
+    }
+
+    public JsonNode recentOrders(CommerceRequest request) {
+        return client.orders(target(request), token(request), user(request), 1, "BASIC");
+    }
+
+    public JsonNode order(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getOrderCode())) {
+            throw new CommerceException("orderCode is required");
+        }
+        return client.order(target(request), token(request), user(request), request.getOrderCode().trim(),
+                StringUtils.hasText(request.getFields()) ? request.getFields() : "FULL");
+    }
+
+    public JsonNode cancelOrder(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getOrderCode())) {
+            throw new CommerceException("orderCode is required");
+        }
+        return client.cancelOrder(
+                target(request),
+                token(request),
+                user(request),
+                request.getOrderCode().trim(),
+                request.getReason());
+    }
+
+    public JsonNode middlewareCancel(CommerceRequest request) {
+        if (request.getPayload() == null || request.getPayload().isEmpty()) {
+            throw new CommerceException("middleware /orders/cancel body is required (entityRef, entityStatus, attributes.cancelReason)");
+        }
+        CommerceProperties.Target target = target(request);
+        return client.middlewareCancel(target, client.appToken(target), request.getPayload());
+    }
+
+    public JsonNode middlewareRevise(CommerceRequest request) {
+        if (request.getPayload() == null || request.getPayload().isEmpty()) {
+            throw new CommerceException("middleware /orders/reviseorder body is required (entityRef, attributes.revisedItems)");
+        }
+        CommerceProperties.Target target = target(request);
+        return client.middlewareRevise(target, client.appToken(target), request.getPayload());
+    }
+
+    /**
+     * OCC {@code POST /middleware/orders/createmiraklorder}. Auth is the OCC
+     * trusted client ({@code client_credentials} / {@code cag_trusted_client}),
+     * not the shopper CIAM token. Works with or without a logged-in user.
+     */
+    public JsonNode createMiraklOrder(CommerceRequest request) {
+        Map<String, Object> body = createMiraklOrderBody(request.getPayload());
+        log.info("OCC createmiraklorder payload={}", body);
+        CommerceProperties.Target target = target(request);
+        return client.middlewareCreateMiraklOrder(target, client.appToken(target), body);
+    }
+
+    private Map<String, Object> createMiraklOrderBody(Map<String, Object> incoming) {
+        if (incoming == null || incoming.isEmpty()) {
+            throw new CommerceException("Paste the local middleware mock JSON or set entityId + rootEntityRef");
+        }
+        String entityId = firstPayloadText(incoming, "entityId", "entity_id");
+        String rootEntityRef = firstPayloadText(incoming, "rootEntityRef", "root_entity_ref", "entityRef", "consignmentCode");
+        if (!StringUtils.hasText(entityId) || !StringUtils.hasText(rootEntityRef)) {
+            throw new CommerceException("Hybris createmiraklorder only uses entityId (Fluent fulfilment id) and rootEntityRef (consignment code)");
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("entityId", entityId.trim());
+        body.put("rootEntityRef", rootEntityRef.trim());
+        return body;
+    }
+
+    private String firstPayloadText(Map<String, Object> incoming, String... keys) {
+        for (String key : keys) {
+            Object value = incoming.get(key);
+            if (value != null && StringUtils.hasText(String.valueOf(value)) && !"null".equals(String.valueOf(value))) {
+                return String.valueOf(value).trim();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Hybris identifies ISC vs WECHAT from the OAuth client on the bearer token.
+     * Host/site stay the same; only client_id / client_secret change.
+     */
+    private CommerceProperties.Target target(CommerceRequest request) {
+        CommerceProperties.Target copy = copyTarget(commerceProperties.require(env(request)), request);
+        String channel = channel(request);
+        if ("wechat".equals(channel)) {
+            CommerceProperties.Target src = commerceProperties.require(env(request));
+            if (!src.isWechatEnabled()) {
+                throw new CommerceException("WECHAT channel is not available on " + env(request) + " — use ISC");
+            }
+            if (!StringUtils.hasText(src.getWechatClientId())) {
+                throw new CommerceException("WECHAT client id is not configured for " + env(request));
+            }
+            copy.setClientId(src.getWechatClientId());
+            copy.setClientSecret(src.getWechatClientSecret());
+        }
+        if (request != null && StringUtils.hasText(request.getClientId())) {
+            copy.setClientId(request.getClientId());
+        }
+        if (request != null && StringUtils.hasText(request.getClientSecret())) {
+            copy.setClientSecret(request.getClientSecret());
+        }
+        return copy;
+    }
+
+    private CommerceProperties.Target copyTarget(CommerceProperties.Target src, CommerceRequest request) {
+        CommerceProperties.Target copy = new CommerceProperties.Target();
+        copy.setName(src.getName());
+        copy.setHostBase(src.getHostBase());
+        copy.setTokenUrl(src.getTokenUrl());
+        copy.setClientId(src.getClientId());
+        copy.setClientSecret(src.getClientSecret());
+        copy.setWechatEnabled(src.isWechatEnabled());
+        copy.setWechatClientId(src.getWechatClientId());
+        copy.setWechatClientSecret(src.getWechatClientSecret());
+        copy.setWechatTokenUrl(src.getWechatTokenUrl());
+        copy.setCiamLoginUrl(src.getCiamLoginUrl());
+        copy.setPreferRedirect(src.getPreferRedirect());
+        copy.setSite(src.getSite());
+        copy.setWsPath(src.getWsPath());
+        copy.setDefaultFields(fields(request));
+        copy.setLang(lang(request));
+        return copy;
+    }
+
+    private Map<String, Object> guestSession(CommerceRequest request, CommerceProperties.Target used, String token) {
+        String clientId = firstNonBlank(client.jwtClientId(token), used.getClientId());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("env", env(request));
+        result.put("channel", OccChannel.fromClientId(clientId));
+        result.put("clientId", clientId);
+        result.put("token", token);
+        result.put("guestToken", token);
+        result.put("userId", "anonymous");
+        result.put("hostBase", used.getHostBase());
+        result.put("ciamLoginUrl", used.getCiamLoginUrl());
+        result.put("preferRedirect", used.getPreferRedirect());
+        return result;
+    }
+
+    private String appTokenForTarget(CommerceRequest request, CommerceProperties.Target target) {
+        String inbound = request == null ? "" : CagCommerceClient.bearer(request.getToken());
+        if (StringUtils.hasText(inbound)) {
+            String inboundClient = firstNonBlank(client.jwtClientId(inbound), request.getClientId());
+            if (!StringUtils.hasText(inboundClient)
+                    || OccChannel.fromClientId(inboundClient).equals(OccChannel.fromClientId(target.getClientId()))) {
+                return inbound;
+            }
+            log.warn("Ignoring inbound OCC token from client {} — selected channel uses {}",
+                    inboundClient, target.getClientId());
+        }
+        return client.appToken(target);
+    }
+
+    private String channel(CommerceRequest request) {
+        if (request != null && StringUtils.hasText(request.getToken())) {
+            String jwtClient = client.jwtClientId(request.getToken());
+            if (StringUtils.hasText(jwtClient)) {
+                return OccChannel.fromClientId(jwtClient);
+            }
+        }
+        return OccChannel.normalize(request == null ? null : request.getChannel());
+    }
+
+    private String fields(CommerceRequest request) {
+        return request != null && StringUtils.hasText(request.getFields()) ? request.getFields().trim() : "FULL";
+    }
+
+    private String lang(CommerceRequest request) {
+        if (request != null && StringUtils.hasText(request.getLang())) {
+            String value = request.getLang().trim().toLowerCase();
+            return value.startsWith("zh") ? "zh" : "en";
+        }
+        return "wechat".equals(channel(request)) ? "zh" : "en";
+    }
+
+    private String env(CommerceRequest request) {
+        return request != null && StringUtils.hasText(request.getEnv()) ? request.getEnv().trim().toLowerCase() : "uat";
+    }
+
+    private String token(CommerceRequest request) {
+        if (request == null || !StringUtils.hasText(request.getToken())) {
+            throw new CommerceException("OCC token missing. Call /api/commerce/token first (cagdevsf app token).");
+        }
+        return CagCommerceClient.bearer(request.getToken());
+    }
+
+    private JsonNode withCatalogToken(CommerceRequest request, java.util.function.Function<String, JsonNode> call) {
+        CommerceProperties.Target target = target(request);
+        String current = request != null && StringUtils.hasText(request.getToken())
+                ? CagCommerceClient.bearer(request.getToken())
+                : "";
+        try {
+            if (!StringUtils.hasText(current)) {
+                current = client.appToken(target);
+                if (request != null) {
+                    request.setToken(current);
+                }
+            }
+            return call.apply(current);
+        } catch (CommerceException ex) {
+            if (!isOccAuthFailure(ex)) {
+                throw ex;
+            }
+            log.warn("OCC catalog token rejected, retrying with {} token: {}", target.getClientId(), ex.getMessage());
+            String fresh = client.appToken(target);
+            if (request != null) {
+                request.setToken(fresh);
+            }
+            return call.apply(fresh);
+        }
+    }
+
+    private static boolean isOccAuthFailure(CommerceException ex) {
+        String message = ex.getMessage() == null ? "" : ex.getMessage();
+        return message.contains("401")
+                || message.contains("invalid_token")
+                || message.contains("Malformed token")
+                || message.contains("Invalid access token")
+                || message.contains("invalid_grant");
+    }
+
+    private String user(CommerceRequest request) {
+        return request != null && StringUtils.hasText(request.getUserId()) ? request.getUserId() : "anonymous";
+    }
+
+    private String requestedCart(CommerceRequest request) {
+        if (request != null && StringUtils.hasText(request.getCartId())) {
+            String cartId = request.getCartId().trim();
+            if (!client.anonymousUser(user(request)) && client.looksLikeGuid(cartId)) {
+                return "current";
+            }
+            return cartId;
+        }
+        if (!client.anonymousUser(user(request))) {
+            return "current";
+        }
+        throw new CommerceException("cartId is required");
+    }
+
+    private String cart(CommerceRequest request) {
+        return resolveCartId(request, true);
+    }
+
+    private String resolveCartId(CommerceRequest request, boolean createIfMissing) {
+        String userId = user(request);
+        String cartId = request != null && StringUtils.hasText(request.getCartId()) ? request.getCartId().trim() : null;
+        if (client.anonymousUser(userId)) {
+            if (StringUtils.hasText(cartId)) {
+                return cartId;
+            }
+            if (!createIfMissing) {
+                throw new CommerceException("cartId is required");
+            }
+            JsonNode created = client.createCart(target(request), token(request), userId);
+            String createdId = client.cartIdForUser(created, userId);
+            if (!StringUtils.hasText(createdId)) {
+                throw new CommerceException("OCC create cart returned no cart id");
+            }
+            request.setCartId(createdId);
+            return createdId;
+        }
+        if (StringUtils.hasText(cartId) && !"current".equalsIgnoreCase(cartId) && !client.looksLikeGuid(cartId)) {
+            return cartId;
+        }
+        JsonNode cart = restoreRegisteredCart(request, createIfMissing);
+        String resolved = client.cartIdForUser(cart, userId);
+        if (!StringUtils.hasText(resolved)) {
+            resolved = "current";
+        }
+        request.setCartId(resolved);
+        return resolved;
+    }
+
+    private JsonNode restoreRegisteredCart(CommerceRequest request, boolean createIfMissing) {
+        try {
+            return client.getCart(target(request), token(request), user(request), "current");
+        } catch (CommerceException exception) {
+            if (!client.isCartNotFound(exception) || !createIfMissing) {
+                throw exception;
+            }
+            return client.createCart(target(request), token(request), user(request));
+        }
+    }
+
+    private JsonNode stampCartId(JsonNode payload, String cartId, JsonNode cart) {
+        ObjectNode node;
+        if (payload instanceof ObjectNode objectNode) {
+            node = objectNode;
+        } else {
+            node = objectMapper.createObjectNode();
+            if (payload != null) {
+                node.set("result", payload);
+            }
+        }
+        if (StringUtils.hasText(cartId)) {
+            node.put("cartId", cartId);
+        }
+        if (cart != null) {
+            if (cart.hasNonNull("code")) {
+                node.put("code", cart.path("code").asText());
+            }
+            if (cart.hasNonNull("guid")) {
+                node.put("guid", cart.path("guid").asText());
+            }
+        } else if (StringUtils.hasText(cartId) && !node.hasNonNull("code")) {
+            node.put("code", cartId);
+        }
+        return node;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> normalizeSaveDelivery(Map<String, Object> incoming, JsonNode liveOptions) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        String addressId = text(incoming.get("addressId"));
+        if (StringUtils.hasText(addressId)) {
+            body.put("addressId", addressId);
+        }
+        List<Map<String, Object>> requested = new ArrayList<>();
+        Object rawOptions = incoming.get("shippingOptions");
+        if (rawOptions instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    requested.add(asMap(map));
+                }
+            }
+        }
+        List<Map<String, Object>> fromLive = shippingOptionsFrom(liveOptions);
+        List<Map<String, Object>> shipping = new ArrayList<>();
+        for (Map<String, Object> req : requested) {
+            Map<String, Object> matched = matchShippingOption(req, liveOptions);
+            if (matched != null) {
+                shipping.add(matched);
+            }
+        }
+        if (shipping.isEmpty() && requested.isEmpty()) {
+            shipping.addAll(fromLive);
+        }
+        if (shipping.isEmpty()) {
+            throw new CommerceException("No OCC shipping option matched getDeliveryOptions. "
+                    + "Need CagShippingMode.code plus nested deliveryDetail {code, deliveryDate}. Available="
+                    + availableShippingSummary(liveOptions));
+        }
+        body.put("shippingOptions", shipping);
+        return body;
+    }
+
+    private Map<String, Object> matchShippingOption(Map<String, Object> req, JsonNode liveOptions) {
+        String reqCode = text(req.get("code"));
+        Map<String, Object> reqDetail = asMap(req.get("deliveryDetail"));
+        if (reqDetail.isEmpty()) {
+            Object nested = req.get("deliveryDetails");
+            if (nested instanceof List<?> details && !details.isEmpty() && details.get(0) instanceof Map<?, ?> first) {
+                reqDetail = asMap(first);
+            }
+        }
+        String detailCode = text(reqDetail.get("code"));
+        String date = occDate(text(reqDetail.get("deliveryDate")));
+        String slot = text(reqDetail.get("deliverySlot"));
+
+        JsonNode list = liveOptions.path("shippingOptions");
+        if (!list.isArray()) {
+            return null;
+        }
+        JsonNode matchedOption = null;
+        JsonNode matchedDetail = null;
+        for (JsonNode option : list) {
+            String optionCode = nodeCode(option.path("code"));
+            boolean optionMatch = StringUtils.hasText(reqCode) && reqCode.equals(optionCode);
+            JsonNode detail = null;
+            for (JsonNode candidate : deliveryNodes(option)) {
+                String candidateCode = nodeCode(candidate.path("code"));
+                if (StringUtils.hasText(detailCode) && detailCode.equals(candidateCode)) {
+                    detail = candidate;
+                    break;
+                }
+                if (StringUtils.hasText(reqCode) && reqCode.equals(candidateCode)) {
+                    detail = candidate;
+                    break;
+                }
+            }
+            if (detail == null && optionMatch) {
+                List<JsonNode> nodes = deliveryNodes(option);
+                for (JsonNode candidate : nodes) {
+                    if (candidate.path("preselect").asBoolean(false)) {
+                        detail = candidate;
+                        break;
+                    }
+                }
+                if (detail == null && !nodes.isEmpty()) {
+                    detail = nodes.get(0);
+                }
+            }
+            if (detail != null) {
+                matchedOption = option;
+                matchedDetail = detail;
+                if (optionMatch || nodeCode(detail.path("code")).equals(detailCode)) {
+                    break;
+                }
+            }
+        }
+        if (matchedOption == null || matchedDetail == null) {
+            return null;
+        }
+        String shippingCode = nodeCode(matchedOption.path("code"));
+        String modeCode = nodeCode(matchedDetail.path("code"));
+        if (!StringUtils.hasText(slot)) {
+            slot = firstActiveSlot(matchedDetail);
+        }
+        date = saveDeliveryDate(date, matchedDetail, StringUtils.hasText(slot));
+        if (!StringUtils.hasText(shippingCode) || !StringUtils.hasText(modeCode) || !StringUtils.hasText(date)) {
+            return null;
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("code", modeCode);
+        detail.put("deliveryDate", date);
+        if (StringUtils.hasText(slot)) {
+            detail.put("deliverySlot", slot);
+        }
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("code", shippingCode);
+        row.put("deliveryDetail", detail);
+        return row;
+    }
+
+    private String saveDeliveryDate(String incoming, JsonNode matchedDetail, boolean hasSlot) {
+        String earliest = occDate(matchedDetail.path("earliestDeliveryDate").asText(null));
+        String latest = occDate(matchedDetail.path("latestDeliveryDate").asText(null));
+        if (!hasSlot) {
+            if (StringUtils.hasText(earliest)) {
+                return earliest;
+            }
+            if (StringUtils.hasText(incoming)) {
+                return incoming;
+            }
+            return latest;
+        }
+        String date = StringUtils.hasText(incoming) ? incoming : earliest;
+        if (!StringUtils.hasText(date)) {
+            date = latest;
+        }
+        if (StringUtils.hasText(earliest) && StringUtils.hasText(date) && date.compareTo(earliest) < 0) {
+            return earliest;
+        }
+        return date;
+    }
+
+    private List<JsonNode> deliveryNodes(JsonNode option) {
+        List<JsonNode> nodes = new ArrayList<>();
+        JsonNode list = option.path("deliveryDetails");
+        if (list.isArray()) {
+            list.forEach(nodes::add);
+        }
+        JsonNode one = option.path("deliveryDetail");
+        if (!one.isMissingNode() && !one.isNull() && nodes.isEmpty()) {
+            nodes.add(one);
+        }
+        return nodes;
+    }
+
+    private Map<String, Object> normalizeSaveLandside(Map<String, Object> incoming, JsonNode live, CommerceRequest request) {
+        JsonNode details = live.path("collectionDetails");
+        if (!details.isArray() || details.isEmpty()) {
+            throw new CommerceException("getDeliveryOptions returned no collectionDetails for landside. "
+                    + "Call GET .../carts/{cartId}/getDeliveryOptions first. Available=" + collectionSummary(live));
+        }
+        String wanted = text(incoming.get("code"));
+        JsonNode point = matchCollectionPoint(details, wanted);
+        String code = nodeCode(point.path("code"));
+        if (!StringUtils.hasText(code)) {
+            throw new CommerceException("collectionDetails entry has no code: " + point);
+        }
+        String liveDate = occDate(point.path("earliestCollectionDate").asText(null));
+        String date = StringUtils.hasText(liveDate) ? liveDate : occDate(text(incoming.get("collectionDate")));
+        if (!StringUtils.hasText(date)) {
+            throw new CommerceException("No landside collectionDate on getDeliveryOptions collectionDetails");
+        }
+        String slot = matchCollectionSlot(point, text(incoming.get("collectionSlot")));
+        if (!StringUtils.hasText(slot)) {
+            throw new CommerceException("No availableCollectionSlots on " + code);
+        }
+        String phone = firstNonBlank(
+                text(incoming.get("contactNumber")),
+                request.getPhone(),
+                "81212447");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", code);
+        body.put("collectionDate", occDate(date));
+        body.put("collectionSlot", slot);
+        body.put("contactNumber", phone);
+        return body;
+    }
+
+    private JsonNode matchCollectionPoint(JsonNode details, String wanted) {
+        if (StringUtils.hasText(wanted)) {
+            String needle = wanted.trim().toLowerCase();
+            for (JsonNode point : details) {
+                String code = nodeCode(point.path("code")).toLowerCase();
+                String name = point.path("name").asText("").toLowerCase();
+                if (code.equals(needle) || name.equals(needle) || code.contains(needle) || name.contains(needle)) {
+                    return point;
+                }
+            }
+        }
+        return details.get(0);
+    }
+
+    private String matchCollectionSlot(JsonNode point, String wanted) {
+        JsonNode slots = point.path("availableCollectionSlots");
+        if (!slots.isArray() || slots.isEmpty()) {
+            throw new CommerceException("No availableCollectionSlots on getDeliveryOptions for "
+                    + nodeCode(point.path("code")));
+        }
+        if (StringUtils.hasText(wanted)) {
+            String needle = wanted.trim().toLowerCase();
+            for (JsonNode slot : slots) {
+                if (!slot.path("active").asBoolean(true)) {
+                    continue;
+                }
+                String code = nodeCode(slot.path("code"));
+                String start = slot.path("slotStartTime").asText("").trim();
+                String end = slot.path("slotEndTime").asText("").trim();
+                String label = (start + " - " + end).trim().toLowerCase();
+                String compact = (start + "-" + end).replace(" ", "").toLowerCase();
+                if (needle.equalsIgnoreCase(code) || needle.equals(label) || needle.equals(compact)) {
+                    return code;
+                }
+            }
+        }
+        for (JsonNode slot : slots) {
+            if (slot.path("active").asBoolean(true) && StringUtils.hasText(nodeCode(slot.path("code")))) {
+                return nodeCode(slot.path("code"));
+            }
+        }
+        return nodeCode(slots.get(0).path("code"));
+    }
+
+    private String collectionSummary(JsonNode liveOptions) {
+        List<String> rows = new ArrayList<>();
+        JsonNode list = liveOptions.path("collectionDetails");
+        if (list.isArray()) {
+            for (JsonNode point : list) {
+                List<String> slots = new ArrayList<>();
+                JsonNode available = point.path("availableCollectionSlots");
+                if (available.isArray()) {
+                    available.forEach(slot -> slots.add(nodeCode(slot.path("code"))));
+                }
+                rows.add(nodeCode(point.path("code")) + " date=" + occDate(point.path("earliestCollectionDate").asText(null))
+                        + " slots=" + slots);
+            }
+        }
+        return rows.toString();
+    }
+
+    private String availableShippingSummary(JsonNode liveOptions) {
+        List<String> rows = new ArrayList<>();
+        JsonNode list = liveOptions.path("shippingOptions");
+        if (list.isArray()) {
+            for (JsonNode option : list) {
+                List<String> details = new ArrayList<>();
+                for (JsonNode detail : deliveryNodes(option)) {
+                    details.add(nodeCode(detail.path("code")));
+                }
+                rows.add(nodeCode(option.path("code")) + "->" + details);
+            }
+        }
+        return rows.toString();
+    }
+
+    private String nodeCode(JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return "";
+        }
+        if (node.isTextual() || node.isNumber() || node.isBoolean()) {
+            return node.asText("").trim();
+        }
+        if (node.isObject()) {
+            return nodeCode(node.get("code"));
+        }
+        return "";
+    }
+
+    private String occDate(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() >= 19 && trimmed.charAt(10) == 'T') {
+            return trimmed.substring(0, 19);
+        }
+        if (trimmed.length() == 16 && trimmed.charAt(10) == 'T') {
+            return trimmed + ":00";
+        }
+        if (trimmed.length() >= 10 && trimmed.charAt(4) == '-') {
+            return trimmed.substring(0, 10) + "T00:00:00";
+        }
+        return trimmed.length() > 19 ? trimmed.substring(0, 19) : trimmed;
+    }
+
+    private String firstActiveSlot(JsonNode detail) {
+        JsonNode slots = detail.path("availableDeliverySlots");
+        if (!slots.isArray()) {
+            return "";
+        }
+        for (JsonNode slot : slots) {
+            if (slot.path("active").asBoolean(false) && StringUtils.hasText(slot.path("code").asText(null))) {
+                return slot.path("code").asText();
+            }
+        }
+        for (JsonNode slot : slots) {
+            if (StringUtils.hasText(slot.path("code").asText(null))) {
+                return slot.path("code").asText();
+            }
+        }
+        return "";
+    }
+
+    private Map<String, Object> asMap(Object value) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        if (value instanceof Map<?, ?> map) {
+            map.forEach((key, nested) -> copy.put(String.valueOf(key), nested));
+        }
+        return copy;
+    }
+
+    private String text(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof Map<?, ?> map) {
+            Object code = map.get("code");
+            if (code != null && !(code instanceof Map)) {
+                return String.valueOf(code).trim();
+            }
+            Object iso = map.get("isocode");
+            return iso == null ? "" : String.valueOf(iso).trim();
+        }
+        String text = String.valueOf(value).trim();
+        return "null".equals(text) ? "" : text;
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    private String blankTo(String value, String fallback) {
+        return StringUtils.hasText(value) ? value : fallback;
+    }
+
+    private void put(LinkedMultiValueMap<String, String> form, String key, String value) {
+        if (StringUtils.hasText(value)) {
+            form.add(key, value);
+        }
+    }
+}

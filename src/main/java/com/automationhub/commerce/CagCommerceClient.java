@@ -1,0 +1,1170 @@
+package com.automationhub.commerce;
+
+import com.automationhub.config.CommerceProperties;
+import com.automationhub.dto.CommerceRequest;
+import com.automationhub.placeorder.OccTraffic;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class CagCommerceClient {
+
+    private final RestClient occRestClient;
+    private final ObjectMapper objectMapper;
+    private final CommerceProperties commerceProperties;
+
+    public String appToken(CommerceProperties.Target target) {
+        String clientId = target.getClientId();
+        String secret = target.getClientSecret();
+        if (!StringUtils.hasText(clientId) || !StringUtils.hasText(secret)) {
+            throw new CommerceException("OCC client_id/client_secret is missing for " + target.getTokenUrl());
+        }
+        boolean wechat = OccChannel.wechatClientId(clientId);
+        CommerceException last = null;
+        for (String secretTry : secretsToTry(secret, wechat)) {
+            LinkedMultiValueMap<String, String> form = tokenForm(clientId, secretTry);
+            for (String url : oauthTokenUrls(target, wechat)) {
+                if (wechat) {
+                    try {
+                        return readAccessToken(postQueryCredentials(url, clientId, secretTry));
+                    } catch (CommerceException ex) {
+                        if (!tokenRejected(ex)) {
+                            throw ex;
+                        }
+                        last = ex;
+                        log.warn("OCC query token rejected for client {} at {}: {}", clientId, url, shortError(ex));
+                    }
+                }
+                try {
+                    return readAccessToken(postForm(url, form));
+                } catch (CommerceException ex) {
+                    if (!tokenRejected(ex)) {
+                        throw ex;
+                    }
+                    last = ex;
+                    log.warn("OCC form token rejected for client {} at {} (secret length {}): {}",
+                            clientId, url, secretTry.length(), shortError(ex));
+                }
+                if (wechat) {
+                    continue;
+                }
+                try {
+                    return readAccessToken(postForm(tokenQueryUrl(url, clientId, secretTry), grantOnly(form)));
+                } catch (CommerceException ex) {
+                    if (!tokenRejected(ex)) {
+                        throw ex;
+                    }
+                    last = ex;
+                    log.warn("OCC query token rejected for client {} at {}: {}", clientId, url, shortError(ex));
+                }
+                try {
+                    return readAccessToken(postFormBasicClient(url, clientId, secretTry, grantOnly(form)));
+                } catch (CommerceException ex) {
+                    if (!tokenRejected(ex)) {
+                        throw ex;
+                    }
+                    last = ex;
+                    log.warn("OCC basic token rejected for client {} at {}: {}", clientId, url, shortError(ex));
+                }
+            }
+        }
+        throw new CommerceException("OCC client " + clientId + " rejected (secret length "
+                + secret.length() + "): " + (last == null ? "401" : shortError(last)));
+    }
+
+    private static LinkedMultiValueMap<String, String> grantOnly(LinkedMultiValueMap<String, String> form) {
+        LinkedMultiValueMap<String, String> grantOnly = new LinkedMultiValueMap<>();
+        grantOnly.add("grant_type", "client_credentials");
+        return grantOnly;
+    }
+
+    public static String bearer(String token) {
+        if (!StringUtils.hasText(token)) {
+            return "";
+        }
+        String trimmed = token.trim();
+        while (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            trimmed = trimmed.substring(7).trim();
+        }
+        return trimmed;
+    }
+
+    public JsonNode ciamToken(CommerceProperties.Target target, String appToken, String code) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, "/ciam/token"))
+                .queryParam("client_id", target.getClientId())
+                .queryParam("client_secret", target.getClientSecret())
+                .queryParam("grant_type", "ocid_authcode")
+                .queryParam("code", code)
+                .queryParam("preferRedirectUrl", target.getPreferRedirect())
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, appToken));
+    }
+
+    public JsonNode ciamOidcToken(String code, String redirectUri) {
+        LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("grant_type", "authorization_code");
+        form.add("code", code);
+        form.add("redirect_uri", redirectUri);
+        form.add("client_id", commerceProperties.getCiamClientId());
+        form.add("client_secret", commerceProperties.getCiamClientSecret());
+        try {
+            return read(postForm(commerceProperties.getCiamTokenUrl(), form));
+        } catch (CommerceException first) {
+            LinkedMultiValueMap<String, String> basicForm = new LinkedMultiValueMap<>();
+            basicForm.add("grant_type", "authorization_code");
+            basicForm.add("code", code);
+            basicForm.add("redirect_uri", redirectUri);
+            try {
+                return read(postFormBasic(commerceProperties.getCiamTokenUrl(), basicForm));
+            } catch (CommerceException second) {
+                throw new CommerceException(first.getMessage() + " | basic: " + second.getMessage());
+            }
+        }
+    }
+
+    public JsonNode ciamUserinfo(String ciamAccessToken) {
+        return read(get(URI.create(commerceProperties.getCiamUserinfoUrl()), ciamAccessToken));
+    }
+
+    public String ciamUidFrom(JsonNode oidcToken, JsonNode userinfo) {
+        String uid = firstText(oidcToken, "UID", "uid", "ciamUID", "ciam_uid");
+        if (!StringUtils.hasText(uid)) {
+            uid = jwtClaim(oidcToken.path("id_token").asText(null), "UID");
+        }
+        if (!StringUtils.hasText(uid)) {
+            uid = jwtClaim(oidcToken.path("id_token").asText(null), "uid");
+        }
+        if (!StringUtils.hasText(uid) && userinfo != null) {
+            uid = firstText(userinfo, "UID", "uid", "ciamUID", "sub");
+        }
+        if (!StringUtils.hasText(uid)) {
+            uid = jwtClaim(oidcToken.path("id_token").asText(null), "sub");
+        }
+        return uid;
+    }
+
+    public String ciamEmailFrom(JsonNode oidcToken, JsonNode userinfo, String... extraJwts) {
+        String email = emailLike(firstText(userinfo, "email", "mail", "preferred_username", "displayUid"));
+        if (email == null) {
+            email = emailLike(firstText(oidcToken, "email", "mail", "preferred_username"));
+        }
+        if (email == null && oidcToken != null) {
+            String idToken = oidcToken.path("id_token").asText(null);
+            email = emailLike(jwtClaim(idToken, "email"));
+            if (email == null) {
+                email = emailLike(jwtClaim(idToken, "preferred_username"));
+            }
+            if (email == null) {
+                email = emailLike(jwtClaim(idToken, "mail"));
+            }
+            String access = oidcToken.path("access_token").asText(null);
+            if (email == null) {
+                email = emailLike(jwtClaim(access, "email"));
+            }
+            if (email == null) {
+                email = emailLike(jwtClaim(access, "preferred_username"));
+            }
+        }
+        if (extraJwts != null) {
+            for (String jwt : extraJwts) {
+                if (email != null) {
+                    break;
+                }
+                email = emailLike(jwtClaim(jwt, "email"));
+                if (email == null) {
+                    email = emailLike(jwtClaim(jwt, "preferred_username"));
+                }
+                if (email == null) {
+                    email = emailLike(jwtClaim(jwt, "mail"));
+                }
+            }
+        }
+        return email;
+    }
+
+    public String emailLike(String value) {
+        if (!StringUtils.hasText(value) || !value.contains("@")) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    public Long jwtEpochMillis(String jwt, String claim) {
+        String raw = jwtClaim(jwt, claim);
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw) * 1000L;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public JsonNode search(CommerceProperties.Target target, String token, String query, Integer pageSize, Integer currentPage, String fields) {
+        int size = pageSize == null || pageSize < 1 ? 48 : Math.min(pageSize, 100);
+        int page = currentPage == null || currentPage < 0 ? 0 : currentPage;
+        String solrQuery = OccSearchQuery.normalize(query == null ? "" : query);
+        String url = ws(target, "/products/search")
+                + "?lang=" + encodeQuery(occLang(target))
+                + "&fields=" + encodeQuery(occFields(target, fields))
+                + "&query=" + encodeQuery(solrQuery)
+                + "&pageSize=" + size
+                + "&currentPage=" + page;
+        log.info("OCC search query={}", solrQuery);
+        log.info("OCC search {}", url);
+        JsonNode node = read(get(URI.create(url), token));
+        log.info("OCC search hits={} total={}",
+                node.path("products").size(),
+                node.path("pagination").path("totalResults").asInt(node.path("products").size()));
+        return node;
+    }
+
+    public JsonNode product(CommerceProperties.Target target, String token, String productCode, String fields) {
+        String url = ws(target, "/products/" + encodePath(productCode))
+                + "?lang=" + encodeQuery(occLang(target))
+                + "&fields=" + encodeQuery(occFields(target, fields));
+        return read(get(URI.create(url), token));
+    }
+
+    public JsonNode createCart(CommerceProperties.Target target, String token, String userId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts"))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("lang", occLang(target))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public boolean anonymousUser(String userId) {
+        return !StringUtils.hasText(userId) || "anonymous".equalsIgnoreCase(userId);
+    }
+
+    public boolean looksLikeGuid(String cartId) {
+        return StringUtils.hasText(cartId)
+                && cartId.trim().matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    public boolean isCartNotFound(CommerceException exception) {
+        String message = exception.getMessage();
+        if (message == null) {
+            return false;
+        }
+        return message.contains("Cart not found")
+                || message.contains("No cart created yet")
+                || message.contains("CART_NOT_FOUND")
+                || message.contains("\"subjectType\" : \"cart\"")
+                || message.contains("\"subjectType\":\"cart\"");
+    }
+
+    public String cartIdForUser(JsonNode cart, String userId) {
+        if (cart == null) {
+            return null;
+        }
+        String code = textOrNull(cart, "code");
+        if (!StringUtils.hasText(code)) {
+            code = textOrNull(cart, "cartId");
+        }
+        String guid = textOrNull(cart, "guid");
+        if (anonymousUser(userId)) {
+            return StringUtils.hasText(guid) ? guid : code;
+        }
+        return StringUtils.hasText(code) ? code : null;
+    }
+
+    private String textOrNull(JsonNode cart, String field) {
+        if (cart == null || !cart.hasNonNull(field)) {
+            return null;
+        }
+        String value = cart.get(field).asText(null);
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    public JsonNode getCart(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("lang", occLang(target))
+                .queryParam("refreshCart", "false")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode addEntry(CommerceProperties.Target target, String token, String userId, String cartId,
+                             String offerCode, long qty, String checkoutType, String pwpCode) {
+        String type = StringUtils.hasText(checkoutType) ? checkoutType : "HOMEDELIVERYNONTRAVELLER";
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/entries"))
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("qty", qty)
+                .queryParam("checkoutType", type)
+                .queryParam("codes", offerCode);
+        if (StringUtils.hasText(pwpCode)) {
+            builder.queryParam("pwpCode", pwpCode);
+        }
+        URI uri = builder.encode().build().toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode patchQty(CommerceProperties.Target target, String token, String userId, String cartId,
+                             int entryNumber, long qty) {
+        URI uri = UriComponentsBuilder.fromUriString(
+                        ws(target, users(userId) + "/carts/" + cartId + "/entries/" + entryNumber))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(patchJson(uri, token, Map.of("quantity", qty)));
+    }
+
+    public void removeEntry(CommerceProperties.Target target, String token, String userId, String cartId, int entryNumber) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/entries"))
+                .queryParam("entriesNumbers", entryNumber)
+                .queryParam("fields", occFields(target, null))
+                .queryParam("lang", occLang(target))
+                .encode()
+                .build()
+                .toUri();
+        delete(uri, token);
+    }
+
+    public JsonNode applyVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/vouchers"))
+                .queryParam("voucherId", voucherId)
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public void deleteVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
+        delete(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/vouchers/" + voucherId)), token);
+    }
+
+    public JsonNode rewardDetails(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/rewardDetails"))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode applyRewardPoints(CommerceProperties.Target target, String token, String userId, String cartId,
+                                      double redemptionValue, String cycle) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/applyRewardPoints"))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of(
+                "redemptionValue", redemptionValue,
+                "redemptionCycle", StringUtils.hasText(cycle) ? cycle : "CURRENT")));
+    }
+
+    public void resetRewardPoints(CommerceProperties.Target target, String token, String userId, String cartId) {
+        putEmpty(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/resetRewardPoints")), token);
+    }
+
+    public JsonNode applySkyTrax(CommerceProperties.Target target, String token, String userId, String cartId, double redemptionValue) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/applySkyTraxVoucher"))
+                .queryParam("redemptionValue", String.valueOf(redemptionValue))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public void resetSkyTrax(CommerceProperties.Target target, String token, String userId, String cartId) {
+        delete(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/resetSkyTraxVouchers")), token);
+    }
+
+    public JsonNode redeemSkyTrax(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/redeemSkyTraxVoucher"))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode deliveryOptions(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/getDeliveryOptions"))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("lang", occLang(target))
+                .queryParam("refreshCart", "false")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode createDeliveryAddress(CommerceProperties.Target target, String token, String userId, String cartId,
+                                          CommerceRequest request) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/addresses/delivery"))
+                .queryParam("titleCode", StringUtils.hasText(request.getTitleCode()) ? request.getTitleCode() : "mr")
+                .queryParam("country.isocode", "SG")
+                .queryParam("line1", StringUtils.hasText(request.getLine1()) ? request.getLine1() : "59 Tuas South Ave 1, 637401, Singapore")
+                .queryParam("line2", StringUtils.hasText(request.getLine2()) ? request.getLine2() : "Line 2")
+                .queryParam("town", StringUtils.hasText(request.getTown()) ? request.getTown() : "Singapore")
+                .queryParam("postalCode", StringUtils.hasText(request.getPostalCode()) ? request.getPostalCode() : "637401")
+                .queryParam("phone", StringUtils.hasText(request.getPhone()) ? request.getPhone() : "62988967")
+                .queryParam("lang", occLang(target))
+                .queryParam("firstName", StringUtils.hasText(request.getFirstName()) ? request.getFirstName() : "Vinay")
+                .queryParam("lastName", StringUtils.hasText(request.getLastName()) ? request.getLastName() : "Hub")
+                .encode()
+                .build()
+                .toUri();
+        return read(postEmpty(uri, token));
+    }
+
+    public JsonNode validateCart(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/validateCart"))
+                .queryParam("refreshCart", "true")
+                .encode()
+                .build()
+                .toUri();
+        return read(postEmpty(uri, token));
+    }
+
+    public JsonNode saveDelivery(CommerceProperties.Target target, String token, String userId, String cartId, Object body) {
+        return read(postJson(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/saveDeliveryDetails")), token, body));
+    }
+
+    public JsonNode saveCollection(CommerceProperties.Target target, String token, String userId, String cartId, Object body) {
+        return read(postJson(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/saveLandsideDeliveryInfo")), token, body));
+    }
+
+    public JsonNode searchFlights(CommerceProperties.Target target, String token, String type, String flightNumber, String formattedDate) {
+        String path = "ARRIVAL".equalsIgnoreCase(type) ? "/oag/searchArrivingFlights" : "/oag/searchDepartingFlights";
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, path))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("flightNumber", flightNumber == null ? "" : flightNumber)
+                .queryParam("formattedDate", formattedDate == null ? "" : formattedDate)
+                .queryParam("pageNumber", "1")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode saveFlight(CommerceProperties.Target target, String token, String userId, String cartId,
+                               String flightNumber, String scheduledTime, String flightType, String formattedDate) {
+        String number = flightNumber == null ? "" : flightNumber.trim();
+        String requested = scheduledTime == null ? "" : scheduledTime.trim();
+        String type = flightType == null ? "ARRIVAL" : flightType.trim();
+        String day = StringUtils.hasText(formattedDate) ? formattedDate.trim()
+                : (requested.length() >= 10 ? requested.substring(0, 10) : requested);
+        JsonNode search = searchFlights(target, token, type, number, day);
+        String resolvedNumber = resolveFlightNumber(search, number);
+        String resolved = resolveScheduledTime(search, resolvedNumber, requested);
+        if (!StringUtils.hasText(resolved)) {
+            throw new CommerceException("No OAG scheduledDateString for " + number + " on " + day);
+        }
+        log.info("OCC saveFlight type={} number={} day={} requested={} resolvedNumber={} resolved={}",
+                type, number, day, requested, resolvedNumber, resolved);
+        String uri = ws(target, users(userId) + "/carts/" + cartId + "/saveFlight")
+                + "?flightNumber=" + encodePath(resolvedNumber)
+                + "&scheduledTime=" + encodePath(resolved)
+                + "&flightType=" + encodePath(type)
+                + "&lang=" + encodeQuery(occLang(target)) + "&refreshCart=false";
+        return read(postJson(URI.create(uri), token, Map.of()));
+    }
+
+    private String resolveFlightNumber(JsonNode search, String flightNumber) {
+        JsonNode list = search.path("scheduledFlights");
+        String wanted = flightNumber == null ? "" : flightNumber.trim();
+        if (!list.isArray() || list.size() == 0) {
+            return wanted;
+        }
+        String prefix = wanted.toUpperCase();
+        for (JsonNode flight : list) {
+            String code = flight.path("flightNumber").asText("");
+            if (wanted.equalsIgnoreCase(code) || (!prefix.isEmpty() && code.toUpperCase().startsWith(prefix))) {
+                return code;
+            }
+        }
+        return firstNonBlank(list.get(0).path("flightNumber").asText(null), wanted);
+    }
+
+    private String resolveScheduledTime(JsonNode search, String flightNumber, String requested) {
+        JsonNode list = search.path("scheduledFlights");
+        if (!list.isArray() || list.size() == 0) {
+            return requested;
+        }
+        String wanted = flightNumber == null ? "" : flightNumber.trim();
+        String firstMatch = "";
+        for (JsonNode flight : list) {
+            String code = flight.path("flightNumber").asText("");
+            String stamp = firstNonBlank(
+                    flight.path("scheduledDateString").asText(null),
+                    flight.path("departureDateTimeString").asText(null),
+                    flight.path("arrivalDateTimeString").asText(null));
+            if (!StringUtils.hasText(stamp)) {
+                continue;
+            }
+            if (wanted.equalsIgnoreCase(code) && (stamp.equals(requested) || stamp.startsWith(requested) || requested.startsWith(stamp))) {
+                return stamp;
+            }
+            if (wanted.equalsIgnoreCase(code) && !StringUtils.hasText(firstMatch)) {
+                firstMatch = stamp;
+            }
+        }
+        if (StringUtils.hasText(firstMatch)) {
+            return firstMatch;
+        }
+        return firstNonBlank(
+                list.get(0).path("scheduledDateString").asText(null),
+                list.get(0).path("departureDateTimeString").asText(null),
+                requested);
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return "";
+    }
+
+    public JsonNode addresses(CommerceProperties.Target target, String token, String userId) {
+        return read(get(URI.create(ws(target, users(userId) + "/addresses")), token));
+    }
+
+    public JsonNode userProfile(CommerceProperties.Target target, String token, String userId) {
+        return userProfile(target, token, userId, null);
+    }
+
+    public JsonNode userProfile(CommerceProperties.Target target, String token, String userId, String fields) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId)))
+                .queryParam("fields", occFields(target, fields))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode preparePayment(CommerceProperties.Target target, String token, String userId, String cartId,
+                                   LinkedMultiValueMap<String, String> form) {
+        return read(postFormAuth(ws(target, users(userId) + "/carts/" + cartId + "/preparePaymentRequest"), token, form));
+    }
+
+    public JsonNode messageRelay(String invoiceId) {
+        String base = trimSlash(commerceProperties.getMessageRelayUrl());
+        String url = base + "?invoiceId=" + encodeQuery(invoiceId);
+        log.info("2C2P messageRelay {}", url);
+        return read(get(URI.create(url), null));
+    }
+
+    public JsonNode backEndPlaceOrder(CommerceProperties.Target target, String token, Object payload) {
+        return read(postJson(URI.create(ws(target, "/orders/backEndPlaceOrder")), token, payload == null ? Map.of() : payload));
+    }
+
+    public JsonNode frontEndValidate(CommerceProperties.Target target, String token, String userId, String cartId, String paymentResponse) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders/frontEndValidate"))
+                .queryParam("cartId", cartId)
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("response", paymentResponse == null ? "" : paymentResponse)
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode checkOrder(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders/checkOrder"))
+                .queryParam("cartId", cartId)
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode orders(CommerceProperties.Target target, String token, String userId) {
+        return orders(target, token, userId, 10, null);
+    }
+
+    public JsonNode orders(CommerceProperties.Target target, String token, String userId, int maxPages) {
+        return orders(target, token, userId, maxPages, null);
+    }
+
+    public JsonNode orders(CommerceProperties.Target target, String token, String userId, int maxPages, String fields) {
+        ObjectNode combined = objectMapper.createObjectNode();
+        ArrayNode all = combined.putArray("orders");
+        int page = 0;
+        int totalPages = 1;
+        int pages = Math.max(1, maxPages);
+        do {
+            URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders"))
+                    .queryParam("fields", occFields(target, fields))
+                    .queryParam("pageSize", "50")
+                    .queryParam("currentPage", String.valueOf(page))
+                    .encode()
+                    .build()
+                    .toUri();
+            JsonNode chunk;
+            try {
+                chunk = read(get(uri, token));
+            } catch (CommerceException ex) {
+                log.warn("OCC orders page {} failed, returning {} already loaded: {}", page, all.size(), ex.getMessage());
+                break;
+            }
+            JsonNode list = chunk.path("orders");
+            if (!list.isArray()) {
+                list = chunk.path("orderHistoryList").path("orders");
+            }
+            if (list.isArray()) {
+                for (JsonNode order : list) {
+                    all.add(order);
+                }
+            }
+            JsonNode pagination = chunk.path("pagination");
+            if (pagination.isMissingNode()) {
+                pagination = chunk.path("orderHistoryList").path("pagination");
+            }
+            totalPages = Math.max(1, pagination.path("totalPages").asInt(1));
+            page++;
+        } while (page < totalPages && page < pages);
+        combined.put("totalResults", all.size());
+        return combined;
+    }
+
+    public JsonNode order(CommerceProperties.Target target, String token, String userId, String orderCode) {
+        return order(target, token, userId, orderCode, null);
+    }
+
+    public JsonNode order(CommerceProperties.Target target, String token, String userId, String orderCode, String fields) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders/" + orderCode))
+                .queryParam("fields", occFields(target, fields))
+                .queryParam("lang", occLang(target))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode cancelOrder(CommerceProperties.Target target, String token, String userId, String orderCode, String reason) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders/" + orderCode + "/cancel"))
+                .queryParam("reason", StringUtils.hasText(reason) ? reason : "REFUND_101")
+                .encode()
+                .build()
+                .toUri();
+        putEmpty(uri, token);
+        return objectMapper.createObjectNode().put("cancelled", true).put("orderCode", orderCode);
+    }
+
+    public JsonNode middlewareCancel(CommerceProperties.Target target, String token, Object payload) {
+        URI uri = URI.create(ws(target, "/middleware/orders/cancel"));
+        log.info("OCC POST {}", uri);
+        return read(postJson(uri, token, payload == null ? Map.of() : payload));
+    }
+
+    public JsonNode middlewareRevise(CommerceProperties.Target target, String token, Object payload) {
+        URI uri = URI.create(ws(target, "/middleware/orders/reviseorder"));
+        log.info("OCC POST {}", uri);
+        return read(postJson(uri, token, payload == null ? Map.of() : payload));
+    }
+
+    /** Trusted client token ({@code client_credentials} / {@code cag_trusted_client}), not shopper JWT. */
+    public JsonNode middlewareCreateMiraklOrder(CommerceProperties.Target target, String token, Object payload) {
+        URI uri = URI.create(ws(target, "/middleware/orders/createmiraklorder"));
+        log.info("OCC POST {}", uri);
+        return read(postJson(uri, token, payload == null ? Map.of() : payload));
+    }
+
+    public String firstText(JsonNode node, String... fields) {
+        if (node == null) {
+            return null;
+        }
+        for (String field : fields) {
+            JsonNode value = node.get(field);
+            if (value != null && !value.isNull() && StringUtils.hasText(value.asText())) {
+                return value.asText();
+            }
+        }
+        return null;
+    }
+
+    public String jwtClaim(String jwt, String claim) {
+        if (!StringUtils.hasText(jwt) || !StringUtils.hasText(claim)) {
+            return null;
+        }
+        try {
+            String[] parts = jwt.split("\\.");
+            if (parts.length < 2) {
+                return null;
+            }
+            String json = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+            JsonNode node = objectMapper.readTree(json);
+            JsonNode value = node.get(claim);
+            if (value == null || value.isNull()) {
+                return null;
+            }
+            if (value.isArray() && value.size() > 0) {
+                return value.get(0).asText(null);
+            }
+            return value.asText(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public String jwtClientId(String jwt) {
+        for (String claim : List.of("client_id", "clientId", "azp")) {
+            String value = jwtClaim(jwt, claim);
+            if (StringUtils.hasText(value) && !"anonymous".equalsIgnoreCase(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    public String pretty(JsonNode node) {
+        try {
+            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(node);
+        } catch (Exception e) {
+            return String.valueOf(node);
+        }
+    }
+
+    private String users(String userId) {
+        return "/users/" + (StringUtils.hasText(userId) ? userId : "anonymous");
+    }
+
+    private String ws(CommerceProperties.Target target, String path) {
+        String host = trimSlash(target.getHostBase());
+        String ws = trimSlash(target.getWsPath());
+        String suffix = path.startsWith("/") ? path : "/" + path;
+        return host + "/" + ws + suffix;
+    }
+
+    private String trimSlash(String value) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private String get(URI uri, String token) {
+        return exchange("GET", String.valueOf(uri), null, () -> {
+            RestClient.RequestHeadersSpec<?> spec = occRestClient.get()
+                    .uri(uri)
+                    .accept(MediaType.APPLICATION_JSON);
+            spec = auth(spec, token);
+            return spec.retrieve().body(String.class);
+        });
+    }
+
+    private String postEmpty(URI uri, String token) {
+        return exchange("POST", String.valueOf(uri), Map.of(), () -> {
+            RestClient.RequestBodySpec spec = occRestClient.post().uri(uri);
+            if (StringUtils.hasText(token)) {
+                spec = spec.header("Authorization", "Bearer " + bearer(token));
+            }
+            return spec.retrieve().body(String.class);
+        });
+    }
+
+    private String postForm(String url, LinkedMultiValueMap<String, String> form) {
+        return postFormAuth(url, null, form);
+    }
+
+    private String postFormAuth(String url, String token, LinkedMultiValueMap<String, String> form) {
+        return exchange("POST", url, form, () -> {
+            RestClient.RequestBodySpec spec = occRestClient.post()
+                    .uri(URI.create(url))
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED);
+            if (StringUtils.hasText(token)) {
+                spec = spec.header("Authorization", "Bearer " + bearer(token));
+            }
+            return spec.body(form).retrieve().body(String.class);
+        });
+    }
+
+    private String postFormBasic(String url, LinkedMultiValueMap<String, String> form) {
+        return exchange("POST", url, form, () -> {
+            String basic = Base64.getEncoder().encodeToString(
+                    (commerceProperties.getCiamClientId() + ":" + commerceProperties.getCiamClientSecret())
+                            .getBytes(StandardCharsets.UTF_8));
+            return occRestClient.post()
+                    .uri(url)
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .header("Authorization", "Basic " + basic)
+                    .body(form)
+                    .retrieve()
+                    .body(String.class);
+        });
+    }
+
+    private String postFormBasicClient(String url, String clientId, String secret,
+                                       LinkedMultiValueMap<String, String> form) {
+        return exchange("POST", url, form, () -> {
+            String basic = Base64.getEncoder().encodeToString(
+                    (clientId + ":" + secret).getBytes(StandardCharsets.UTF_8));
+            return occRestClient.post()
+                    .uri(URI.create(url))
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .header("Authorization", "Basic " + basic)
+                    .body(form)
+                    .retrieve()
+                    .body(String.class);
+        });
+    }
+
+    private LinkedMultiValueMap<String, String> tokenForm(String clientId, String secret) {
+        LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("grant_type", "client_credentials");
+        form.add("client_id", clientId);
+        form.add("client_secret", secret);
+        return form;
+    }
+
+    private String tokenQueryUrl(String url, String clientId, String secret) {
+        return oauthQueryTokenUrl(url, clientId, secret);
+    }
+
+    static String oauthQueryTokenUrl(String url, String clientId, String secret) {
+        String base = stripQuery(url);
+        return base
+                + "?client_id=" + urlEncode(clientId)
+                + "&client_secret=" + urlEncode(secret)
+                + "&grant_type=client_credentials";
+    }
+
+    private static String stripQuery(String url) {
+        if (!StringUtils.hasText(url)) {
+            return "";
+        }
+        int query = url.indexOf('?');
+        return query < 0 ? url : url.substring(0, query);
+    }
+
+    private String postQueryCredentials(String tokenUrl, String clientId, String secret) {
+        String url = oauthQueryTokenUrl(tokenUrl, clientId, secret);
+        return exchange("POST", url, Map.of(), () -> occRestClient.post()
+                .uri(URI.create(url))
+                .retrieve()
+                .body(String.class));
+    }
+
+    private List<String> oauthTokenUrls(CommerceProperties.Target target, boolean wechat) {
+        List<String> urls = new ArrayList<>();
+        if (wechat) {
+            String wechatUrl = StringUtils.hasText(target.getWechatTokenUrl())
+                    ? target.getWechatTokenUrl().trim()
+                    : trimSlash(target.getHostBase()) + "/authorizationserver/oauth/token";
+            addUrl(urls, wechatUrl);
+            addUrl(urls, alternateOauthTokenUrl(wechatUrl));
+            addUrl(urls, target.getTokenUrl());
+            return urls;
+        }
+        String primary = target.getTokenUrl();
+        addUrl(urls, primary);
+        addUrl(urls, alternateOauthTokenUrl(primary));
+        return urls;
+    }
+
+    private static void addUrl(List<String> urls, String url) {
+        if (!StringUtils.hasText(url)) {
+            return;
+        }
+        String trimmed = stripQuery(url.trim());
+        if (!urls.contains(trimmed)) {
+            urls.add(trimmed);
+        }
+    }
+
+    private static List<String> secretsToTry(String secret, boolean wechat) {
+        String value = secret == null ? "" : secret;
+        if (wechat) {
+            // curl uses a single `$` (`%24`). Spring `$$` placeholders must not be sent literally.
+            return List.of(value.replace("$$", "$"));
+        }
+        List<String> secrets = new ArrayList<>();
+        secrets.add(value);
+        if (value.contains("$$")) {
+            String single = value.replace("$$", "$");
+            if (!secrets.contains(single)) {
+                secrets.add(single);
+            }
+        } else if (value.contains("$")) {
+            String doubled = value.replace("$", "$$");
+            if (!secrets.contains(doubled)) {
+                secrets.add(doubled);
+            }
+        }
+        return secrets;
+    }
+
+    private static String alternateOauthTokenUrl(String url) {
+        if (!StringUtils.hasText(url)) {
+            return "";
+        }
+        if (url.contains("/defaultauthorizationserver/")) {
+            return url.replace("/defaultauthorizationserver/", "/authorizationserver/");
+        }
+        if (url.contains("/authorizationserver/")) {
+            return url.replace("/authorizationserver/", "/defaultauthorizationserver/");
+        }
+        return "";
+    }
+
+    private String readAccessToken(String body) {
+        JsonNode node = read(body);
+        if (node == null || !node.has("access_token") || !StringUtils.hasText(node.path("access_token").asText())) {
+            throw new CommerceException("401 Token response missing access_token: " + node);
+        }
+        return bearer(node.get("access_token").asText());
+    }
+
+    static boolean tokenRejected(CommerceException ex) {
+        String message = ex.getMessage() == null ? "" : ex.getMessage();
+        if (cloudForbidden(message) || htmlErrorPage(message)) {
+            return false;
+        }
+        int status = leadingStatus(message);
+        if (status == 401 || status == 400) {
+            return true;
+        }
+        if (status >= 402) {
+            return false;
+        }
+        return message.contains("Unauthorized")
+                || message.contains("invalid_client")
+                || message.contains("Client authentication failed")
+                || message.contains("invalid_grant")
+                || message.contains("missing access_token")
+                || message.contains("Bad Request");
+    }
+
+    static int leadingStatus(String message) {
+        if (message == null) {
+            return 0;
+        }
+        int end = 0;
+        while (end < message.length() && end < 3 && Character.isDigit(message.charAt(end))) {
+            end++;
+        }
+        if (end == 3 && (end == message.length() || message.charAt(end) == ' ')) {
+            return Integer.parseInt(message.substring(0, 3));
+        }
+        return 0;
+    }
+
+    static boolean cloudForbidden(String text) {
+        if (text == null) {
+            return false;
+        }
+        String lower = text.toLowerCase();
+        return lower.contains("sap commerce cloud")
+                || lower.contains("mt_error")
+                || lower.contains("the server did not authorize the request");
+    }
+
+    static boolean htmlErrorPage(String text) {
+        if (text == null) {
+            return false;
+        }
+        String lower = text.toLowerCase().trim();
+        return lower.startsWith("<!doctype html") || lower.startsWith("<html");
+    }
+
+    static String shortError(CommerceException ex) {
+        return summarizeOccError(ex == null ? null : ex.getMessage());
+    }
+
+    static String summarizeOccError(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "OCC call failed";
+        }
+        int status = leadingStatus(text);
+        if (cloudForbidden(text) || htmlErrorPage(text) || (status == 403 && text.contains("<"))) {
+            return status + " SAP Commerce Cloud blocked the OCC token call. "
+                    + "This is a CCv2 edge/WAF forbidden page, not invalid_client. "
+                    + "Switch the hub header to Local Hybris, or use a network CCv2 allows.";
+        }
+        String compact = text.replaceAll("\\s+", " ").trim();
+        return compact.length() > 280 ? compact.substring(0, 280) + "…" : compact;
+    }
+
+    private String postJson(URI uri, String token, Object body) {
+        Object payload = body == null ? Map.of() : body;
+        return exchange("POST", String.valueOf(uri), payload, () -> {
+            RestClient.RequestBodySpec spec = occRestClient.post()
+                    .uri(uri)
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (StringUtils.hasText(token)) {
+                spec = spec.header("Authorization", "Bearer " + bearer(token));
+            }
+            return spec.body(payload).retrieve().body(String.class);
+        });
+    }
+
+    private String patchJson(URI uri, String token, Object body) {
+        Object payload = body == null ? Map.of() : body;
+        return exchange("PATCH", String.valueOf(uri), payload, () -> {
+            RestClient.RequestBodySpec spec = occRestClient.patch()
+                    .uri(uri)
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (StringUtils.hasText(token)) {
+                spec = spec.header("Authorization", "Bearer " + bearer(token));
+            }
+            return spec.body(payload).retrieve().body(String.class);
+        });
+    }
+
+    private void putEmpty(URI uri, String token) {
+        exchange("PUT", String.valueOf(uri), Map.of(), () -> {
+            RestClient.RequestBodySpec spec = occRestClient.put().uri(uri);
+            if (StringUtils.hasText(token)) {
+                spec = spec.header("Authorization", "Bearer " + bearer(token));
+            }
+            spec.retrieve().toBodilessEntity();
+            return "";
+        });
+    }
+
+    private void delete(URI uri, String token) {
+        exchange("DELETE", String.valueOf(uri), Map.of(), () -> {
+            RestClient.RequestHeadersSpec<?> spec = occRestClient.delete().uri(uri);
+            spec = auth(spec, token);
+            spec.retrieve().toBodilessEntity();
+            return "";
+        });
+    }
+
+    @FunctionalInterface
+    private interface OccExchange {
+        String call();
+    }
+
+    private String exchange(String method, String url, Object request, OccExchange call) {
+        long started = System.nanoTime();
+        try {
+            String body = call.call();
+            OccTraffic.emit(method, url, request, body, 200, ms(started), null);
+            return body;
+        } catch (RestClientResponseException e) {
+            OccTraffic.emit(method, url, request, summarizeOccError(e.getStatusCode().value() + " " + e.getResponseBodyAsString()),
+                    e.getStatusCode().value(), ms(started), e.getMessage());
+            log.error("OCC {} {} -> {}", method, redactUrl(url), e.getStatusCode().value());
+            throw wrap(e);
+        } catch (RestClientException e) {
+            OccTraffic.emit(method, url, request, null, 0, ms(started), e.getMessage());
+            if (url != null && url.contains("localhost:9002")) {
+                log.warn("OCC {} {} failed: {} (local Hybris is not running — use UAT)", method, redactUrl(url), e.getMessage());
+            } else {
+                log.error("OCC {} {} failed: {}", method, redactUrl(url), e.getMessage());
+            }
+            throw new CommerceException(e.getMessage(), e);
+        }
+    }
+
+    private static long ms(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+    }
+
+    private String redactUrl(String url) {
+        return OccTraffic.redactUrl(url);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private RestClient.RequestHeadersSpec<?> auth(RestClient.RequestHeadersSpec spec, String token) {
+        if (StringUtils.hasText(token)) {
+            return spec.header("Authorization", "Bearer " + bearer(token));
+        }
+        return spec;
+    }
+
+    private JsonNode read(String body) {
+        if (!StringUtils.hasText(body)) {
+            return objectMapper.createObjectNode();
+        }
+        try {
+            return objectMapper.readTree(body);
+        } catch (Exception e) {
+            throw new CommerceException("Not JSON: " + body, e);
+        }
+    }
+
+    private String occFields(CommerceProperties.Target target, String fields) {
+        if (StringUtils.hasText(fields)) {
+            return fields.trim();
+        }
+        if (target != null && StringUtils.hasText(target.getDefaultFields())) {
+            return target.getDefaultFields().trim();
+        }
+        return "FULL";
+    }
+
+    private String occLang(CommerceProperties.Target target) {
+        if (target != null && StringUtils.hasText(target.getLang())) {
+            String value = target.getLang().trim().toLowerCase();
+            return value.startsWith("zh") ? "zh" : "en";
+        }
+        return "en";
+    }
+
+    private String occFields(String fields) {
+        return occFields(null, fields);
+    }
+
+    private String encodeQuery(String value) {
+        return urlEncode(value);
+    }
+
+    private static String urlEncode(String value) {
+        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+    }
+
+    private String encodePath(String value) {
+        return encodeQuery(value).replace("+", "%20");
+    }
+
+    public CommerceException wrap(RestClientResponseException e) {
+        String body = e.getResponseBodyAsString();
+        String text = StringUtils.hasText(body) ? body : e.getStatusText();
+        if (text != null && text.contains("CHECKOUT_ERR_001")) {
+            text = text + " (delivery date is before Hybris earliestDeliveryDate — cutoff, holidays, or latest-vs-earliest)";
+        }
+        return new CommerceException(summarizeOccError(e.getStatusCode().value() + " " + text));
+    }
+}

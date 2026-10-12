@@ -1,0 +1,507 @@
+{
+  "actions": [
+    {"code": "RESOLVE_BCRS_SKUS", "name": "Resolve BCRS SKUs", "type": "PLAYWRIGHT"},
+    {"code": "RESOLVE_BCRS_PLP_PRODUCTS", "name": "Resolve BCRS PLP products", "type": "PLAYWRIGHT"},
+    {"code": "OPEN_STOREFRONT", "name": "Open Storefront", "type": "PLAYWRIGHT"},
+    {"code": "LOGIN_STOREFRONT", "name": "Login Storefront", "type": "PLAYWRIGHT"},
+    {"code": "SET_COLLECTION_MODE", "name": "Set Collection Mode", "type": "PLAYWRIGHT"},
+    {"code": "OPEN_PDP", "name": "Open PDP", "type": "PLAYWRIGHT"},
+    {"code": "OPEN_PLP", "name": "Open PLP", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_BCRS_PDP", "name": "Verify PDP BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_BCRS_PLP", "name": "Verify PLP BCRS", "type": "PLAYWRIGHT"},
+    {"code": "CLICK_LEARN_MORE_FAQ", "name": "Click Learn More FAQ", "type": "PLAYWRIGHT"},
+    {"code": "SET_PDP_QTY", "name": "Set PDP Qty", "type": "PLAYWRIGHT"},
+    {"code": "ADD_TO_CART", "name": "Add To Cart", "type": "PLAYWRIGHT"},
+    {"code": "UPDATE_CART_QTY", "name": "Update Cart Qty", "type": "PLAYWRIGHT"},
+    {"code": "REMOVE_CART_ITEM", "name": "Remove Cart Item", "type": "PLAYWRIGHT"},
+    {"code": "APPLY_PROMO_CODE", "name": "Apply Promo Code", "type": "PLAYWRIGHT"},
+    {"code": "APPLY_CR", "name": "Apply Changi Rewards", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_CART_BCRS", "name": "Verify Cart BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_BCRS_CART", "name": "Verify cart, qty and place order", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_MINICART_BCRS", "name": "Verify Mini-cart BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_CHECKOUT_BCRS", "name": "Verify Checkout BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_PROMO_EXCLUDES_BCRS", "name": "Verify Promo Excludes BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_CR_EARN", "name": "Verify CR Earn Excludes BCRS", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_PAYABLE_INCLUDES_BCRS", "name": "Verify Payable Includes BCRS", "type": "PLAYWRIGHT"},
+    {"code": "PLACE_ORDER", "name": "Place Order", "type": "PLAYWRIGHT"},
+    {"code": "CANCEL_ORDER", "name": "Cancel Order", "type": "PLAYWRIGHT"},
+    {"code": "VERIFY_ORDER_DETAILS_BCRS", "name": "Verify Order Details BCRS", "type": "PLAYWRIGHT"},
+    {"code": "OPEN_HAC", "name": "Open HAC", "type": "PLAYWRIGHT"},
+    {"code": "HAC_LOGIN", "name": "HAC Login", "type": "PLAYWRIGHT"},
+    {"code": "FLEXIBLE_SEARCH", "name": "Flexible Search", "type": "PLAYWRIGHT"},
+    {"code": "SET_ENABLE_BCRS", "name": "Set enableBcrs", "type": "PLAYWRIGHT"},
+    {"code": "HAC_VERIFY_OFFER_BCRS", "name": "HAC Verify Offer BCRS", "type": "PLAYWRIGHT"},
+    {"code": "HAC_VERIFY_NO_DUMMY_BCRS_SKU", "name": "HAC Verify No Dummy BCRS SKU", "type": "PLAYWRIGHT"},
+    {"code": "OPEN_BACKOFFICE", "name": "Open Backoffice", "type": "PLAYWRIGHT"},
+    {"code": "BO_LOGIN", "name": "Backoffice Login", "type": "PLAYWRIGHT"},
+    {"code": "BO_OPEN_OFFER", "name": "Backoffice Open Offer", "type": "PLAYWRIGHT"},
+    {"code": "BO_VERIFY_OFFER_BCRS", "name": "Backoffice Verify Offer BCRS", "type": "PLAYWRIGHT"},
+    {"code": "BO_CREATE_RETURN", "name": "Backoffice Create Return", "type": "PLAYWRIGHT"},
+    {"code": "BO_OPEN_SALES_REPORT", "name": "Backoffice Sales Report", "type": "PLAYWRIGHT"}
+  ],
+  "suites": [
+    {
+      "code": "B1-AC-05",
+      "name": "PLP BCRS logo and search flag",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_PLP_PRODUCTS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "VERIFY_BCRS_PLP"}
+      ]
+    },
+    {
+      "code": "B2-AC-02",
+      "name": "PDP BCRS UI matches SAP DB",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_PLP_PRODUCTS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "VERIFY_BCRS_PDP"}
+      ]
+    },
+    {
+      "code": "C1-CART-01",
+      "name": "Cart qty, home delivery or flight, place order",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_PLP_PRODUCTS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "VERIFY_BCRS_CART"}
+      ]
+    },
+    {
+      "code": "A1-AC-01",
+      "name": "Offer BCRS Yes persisted",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "HAC_VERIFY_OFFER_BCRS", "params": {"skuKey": "bcrsYes", "eligibleForBcrs": true}}
+      ]
+    },
+    {
+      "code": "A1-AC-02",
+      "name": "Offer BCRS No persisted",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "HAC_VERIFY_OFFER_BCRS", "params": {"skuKey": "bcrsNo", "eligibleForBcrs": false}}
+      ]
+    },
+    {
+      "code": "A1-AC-05",
+      "name": "No separate BCRS SKU",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "HAC_VERIFY_NO_DUMMY_BCRS_SKU"}
+      ]
+    },
+    {
+      "code": "A1-EX-01",
+      "name": "Non-beverage unaffected",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "HAC_VERIFY_OFFER_BCRS", "params": {"skuKey": "nonBeverage", "eligibleForBcrs": false}}
+      ]
+    },
+    {
+      "code": "A2-AC-01",
+      "name": "Line = deposit x qty on add",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 10}},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "A2-EX-01",
+      "name": "Increase cart qty",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 1}},
+        {"action": "UPDATE_CART_QTY", "params": {"qty": 3, "expectVisible": true}}
+      ]
+    },
+    {
+      "code": "A2-EX-02",
+      "name": "Decrease cart qty",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 3}},
+        {"action": "UPDATE_CART_QTY", "params": {"qty": 1, "expectVisible": true}}
+      ]
+    },
+    {
+      "code": "A2-EX-03",
+      "name": "Remove cart entry",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 1}},
+        {"action": "REMOVE_CART_ITEM"}
+      ]
+    },
+    {
+      "code": "A2-EX-05",
+      "name": "Mixed cart",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsNo"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "A2-EX-06",
+      "name": "enableBcrs OFF no cart BCRS",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": false}},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": false}},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": true}}
+      ]
+    },
+    {
+      "code": "A2-EX-09",
+      "name": "6-pack deposit x qty",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsSixPack"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 2}},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "B1-AC-01",
+      "name": "PDP shows separate deposit",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes", "locale": "en"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"skuKey": "bcrsYes", "expectVisible": true}}
+      ]
+    },
+    {
+      "code": "B1-AC-02",
+      "name": "PDP hides when No",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsNo"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"skuKey": "bcrsNo", "expectVisible": false}}
+      ]
+    },
+    {
+      "code": "B1-AC-04",
+      "name": "TR vs NT same deposit",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "SET_COLLECTION_MODE", "params": {"cmode": "tr"}},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"expectVisible": true}},
+        {"action": "SET_COLLECTION_MODE", "params": {"cmode": "nt"}},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "B1-AC-06",
+      "name": "PLP hide when flag off",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": false}},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PLP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "VERIFY_BCRS_PLP", "params": {"expectVisible": false}},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": true}}
+      ]
+    },
+    {
+      "code": "B1-EX-01",
+      "name": "Flag OFF hides PDP",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": false}},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"expectVisible": false}},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": true}}
+      ]
+    },
+    {
+      "code": "B2-AC-01",
+      "name": "Learn More opens FAQ",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "CLICK_LEARN_MORE_FAQ"}
+      ]
+    },
+    {
+      "code": "B2-EX-01",
+      "name": "Non-BCRS no FAQ entry",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsNo"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"expectVisible": false}}
+      ]
+    },
+    {
+      "code": "C1-AC-01",
+      "name": "Cart BCRS line + qty",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "C1-AC-02",
+      "name": "Mini-cart sync",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_MINICART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "C1-AC-03",
+      "name": "Mixed cart UI",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsNo"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "C1-AC-07",
+      "name": "Flag OFF no cart BCRS",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": false}},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": false}},
+        {"action": "SET_ENABLE_BCRS", "params": {"enableBcrs": true}}
+      ]
+    },
+    {
+      "code": "C2-AC-01",
+      "name": "Checkout separate BCRS line",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "C2-AC-02",
+      "name": "Checkout matches cart",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "C3-AC-01",
+      "name": "Promo NOT if only BCRS crosses min",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "promoNearThreshold"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 1}},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}},
+        {"action": "VERIFY_PROMO_EXCLUDES_BCRS", "params": {"expectPromo": false}}
+      ]
+    },
+    {
+      "code": "C3-AC-02",
+      "name": "Promo YES on product alone",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 3}},
+        {"action": "VERIFY_PROMO_EXCLUDES_BCRS", "params": {"expectPromo": true}}
+      ]
+    },
+    {
+      "code": "C7-AC-01",
+      "name": "Free ship NOT when BCRS crosses min",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "promoNearThreshold"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}},
+        {"action": "VERIFY_PROMO_EXCLUDES_BCRS", "params": {"expectPromo": false}}
+      ]
+    },
+    {
+      "code": "C4-AC-01",
+      "name": "CR earn excludes BCRS",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CR_EARN"}
+      ]
+    },
+    {
+      "code": "C6-AC-01",
+      "name": "CR covers all including BCRS",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}},
+        {"action": "APPLY_CR"}
+      ]
+    },
+    {
+      "code": "C8-AC-01",
+      "name": "Payable includes unpaid BCRS",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_PAYABLE_INCLUDES_BCRS"}
+      ]
+    },
+    {
+      "code": "D1-AC-01",
+      "name": "Order details BCRS + tooltip",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "PLACE_ORDER"},
+        {"action": "VERIFY_ORDER_DETAILS_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "D1-AC-02",
+      "name": "Non-BCRS order no line",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsNo"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "PLACE_ORDER"},
+        {"action": "VERIFY_ORDER_DETAILS_BCRS", "params": {"expectVisible": false}}
+      ]
+    },
+    {
+      "code": "F1-AC-01",
+      "name": "Full refund includes BCRS",
+      "steps": [
+        {"action": "OPEN_BACKOFFICE"},
+        {"action": "BO_LOGIN"},
+        {"action": "BO_CREATE_RETURN", "params": {"refundBcrs": true}}
+      ]
+    },
+    {
+      "code": "F1-AC-03",
+      "name": "Manual without BCRS opt-in",
+      "steps": [
+        {"action": "OPEN_BACKOFFICE"},
+        {"action": "BO_LOGIN"},
+        {"action": "BO_CREATE_RETURN", "params": {"refundBcrs": false}}
+      ]
+    },
+    {
+      "code": "F1-AC-05",
+      "name": "Cancel includes BCRS",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART"},
+        {"action": "PLACE_ORDER"},
+        {"action": "CANCEL_ORDER"},
+        {"action": "VERIFY_ORDER_DETAILS_BCRS", "params": {"expectVisible": true}}
+      ]
+    },
+    {
+      "code": "G1-AC-01",
+      "name": "Sales report BCRS column",
+      "steps": [
+        {"action": "OPEN_BACKOFFICE"},
+        {"action": "BO_LOGIN"},
+        {"action": "BO_OPEN_SALES_REPORT"}
+      ]
+    },
+    {
+      "code": "BCRS-A1-G1-WEB",
+      "name": "BCRS A1-G1 UAT2 Playwright smoke",
+      "steps": [
+        {"action": "OPEN_HAC"},
+        {"action": "HAC_LOGIN"},
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "HAC_VERIFY_OFFER_BCRS", "params": {"skuKey": "bcrsYes", "eligibleForBcrs": true}},
+        {"action": "OPEN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "VERIFY_BCRS_PDP", "params": {"expectVisible": true}},
+        {"action": "ADD_TO_CART"},
+        {"action": "VERIFY_CART_BCRS", "params": {"expectVisible": true}},
+        {"action": "VERIFY_CHECKOUT_BCRS", "params": {"expectVisible": true}}
+      ]
+    }
+  ]
+}

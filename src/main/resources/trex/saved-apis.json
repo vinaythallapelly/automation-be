@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "id": "initiate-refund",
+      "name": "Initiate refund",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsCreateRefund(body: %s) { code data { refunds { id amount quantity shippingAmount orderLineId reasonCode currencyIsoCode } } message }}\"}",
+      "body": "{\n  \"refunds\": [\n    {\n      \"orderLineId\": \"\",\n      \"amount\": 0,\n      \"quantity\": 1,\n      \"shippingAmount\": 0,\n      \"reasonCode\": \"34\",\n      \"currencyIsoCode\": \"SGD\"\n    }\n  ]\n}",
+      "description": "Hybris InitiateRefundAPI. orderLineId must be the TREX line id (…-3022-A-1), not the Hybris order code.",
+      "builtIn": true
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "sourceRepo": "cag-hybris feature/ISCCR-24992-UAT",
+  "handoffFrom": "2d8d0495-56ec-44a9-8794-97c9f9cfbffc",
+  "notes": [
+    "Storefront = OCC/Playwright full cancel OPEN only. Partial is not a storefront case.",
+    "CS and WMS share SAP_CS. TSF pack/cancel to SAP comes back as SAP_CS or FLUENT, not a 5th calculator.",
+    "Trex/TSF-Mirakl = MIRAKL. Always a NEW ReturnRequest + process per event.",
+    "CS/WMS/MW reuse the same ReturnRequest only while RECEIVED/APPROVAL_PENDING on the same consignment (not Mirakl, no cancelLineId). After COMPLETED, each cancel is a new request. Wait COMPLETED between cancels or qty is overwritten.",
+    "Assert money via HAC Flexible Search on ReturnRequest, not order-details BCRS (entry snapshot stays original).",
+    "Leftover CR/EVS never pays shipping. Unpaid BCRS is 2C2P refundTotal. CS typed shortfall is unpaid-first; later auto uses remaining unpaid/CR/EVS.",
+    "GST ignored. CR 1000 pts = $1. Do not change 2C2P on UAT-Release. Do not commit local.properties."
+  ],
+  "actionsToAdd": [
+    {"code": "OCC_MIDDLEWARE_CANCEL", "name": "MW/WMS full consignment cancel", "type": "OCC"},
+    {"code": "OCC_MIDDLEWARE_REVISE", "name": "MW/WMS/CS partial revise", "type": "OCC",
+      "params": ["qty", "item_ref", "refundBcrs", "bcrsDepositAmount", "refundValue", "refundShippingFees", "shippingFees"]},
+    {"code": "BO_CREATE_RETURN_TYPED", "name": "CS Backoffice typed BCRS", "type": "PLAYWRIGHT",
+      "params": ["qty", "refundBcrs", "bcrsDepositAmount"]},
+    {"code": "WAIT_RETURN_COMPLETED", "name": "Wait HAC return COMPLETED", "type": "PLAYWRIGHT",
+      "params": ["timeoutSeconds"]},
+    {"code": "HAC_VERIFY_RETURN_SPLIT", "name": "Assert this-cancel BCRS/2C2P/CR/EVS", "type": "PLAYWRIGHT",
+      "params": ["source", "fullCancellation", "requestIndex", "expectRequestCount", "bcrs", "cash", "cr", "evs", "entryBcrs", "amountPayed"]},
+    {"code": "HAC_VERIFY_RETURN_REQUEST_COUNT", "name": "Assert number of return requests", "type": "PLAYWRIGHT"}
+  ],
+  "hacQuery": "SELECT {rr.source}, {rr.fullCancellation}, {rr.status}, {rr.refundTotal}, {rr.bcrsDepositTotal}, {rr.rewardsDiscountTotal}, {rr.skyTraxVoucherDiscountTotal}, {rr.deliveryCost}, {re.bcrsDepositRefundAmount}, {re.amountPayedToCustomer}, {re.receivedQuantity} FROM {ReturnRequest AS rr JOIN ReturnEntry AS re ON {re.returnRequest}={rr.pk} JOIN Order AS o ON {rr.order}={o.pk}} WHERE {o.code}=?orderCode ORDER BY {rr.creationtime} ASC, {re.pk} ASC",
+  "channelMap": {
+    "storefront": {"source": "SAP", "fullCancellation": true, "trigger": "OCC_CANCEL_ORDER or CANCEL_ORDER", "partial": false},
+    "cs": {"source": "SAP_CS", "trigger": "BO_CREATE_RETURN_TYPED then same webhook as WMS", "partial": true, "bcrsCap": "qtyToReturn * skuBcrs (UI). Backend allocate may honour remaining line for WMS payload."},
+    "wms": {"source": "SAP_CS", "trigger": "OCC_MIDDLEWARE_REVISE with refundBcrs + bcrsDepositAmount", "partial": true},
+    "mw": {"source": "FLUENT", "trigger": "OCC_MIDDLEWARE_REVISE refundValue=product[+shipping]", "partial": true, "bcrs": "auto remaining qty * sku"},
+    "trex": {"source": "MIRAKL", "trigger": "Trex cancel/refund event; hub may not own Trex. Skip or HAC-seed if no Trex hook.", "partial": true, "alwaysNewRequest": true},
+    "tsf": {"source": "SAP_CS or FLUENT after SAP", "trigger": "same as WMS/MW", "partial": true}
+  },
+  "doNotTest": [
+    "Storefront partial qty",
+    "Storefront cancel after ship (OPEN only)",
+    "Second CS/MW/WMS cancel while first request still RECEIVED",
+    "Order-details BCRS dropping after partial (stays original)",
+    "WCMP/ISCAPP Agentic"
+  ],
+  "suites": [
+    {
+      "code": "RET-SF-01",
+      "name": "Storefront full OPEN product+BCRS unpaid cash",
+      "channel": "storefront",
+      "steps": [
+        {"action": "RESOLVE_BCRS_SKUS"},
+        {"action": "LOGIN_STOREFRONT"},
+        {"action": "OPEN_PDP", "params": {"skuKey": "bcrsYes"}},
+        {"action": "ADD_TO_CART", "params": {"qty": 2}},
+        {"action": "PLACE_ORDER"},
+        {"action": "OCC_CANCEL_ORDER"},
+        {"action": "WAIT_RETURN_COMPLETED"},
+        {"action": "HAC_VERIFY_RETURN_SPLIT", "params": {"source": "SAP", "fullCancellation": true, "expectRequestCount": 1}}
+      ],
+      "assert": "One SAP full request. Unpaid BCRS in refundTotal. Shipping stays cash. Leftover CR never pays shipping."
+    },
+    {
+      "code": "RET-SF-02",
+      "name": "Storefront leftover CR covers BCRS, 2C2P BCRS is 0",
+      "channel": "storefront",
+      "setup": "Apply CR so leftover pays BCRS (product covered first).",
+      "steps": [
+        {"action": "APPLY_CR"},
+        {"action": "PLACE_ORDER"},
+        {"action": "OCC_CANCEL_ORDER"},
+        {"action": "HAC_VERIFY_RETURN_SPLIT", "params": {"source": "SAP", "fullCancellation": true}}
+      ],
+      "assert": "bcrsDepositTotal = line deposit. refundTotal has shipping only if any. rewardsDiscountTotal includes leftover BCRS."
+    },
+    {
+      "code": "RET-SF-03",
+      "name": "Storefront 2C2P zero payment order",
+      "channel": "storefront",
+      "setup": "CR/EVS covers product + BCRS. Payable 0 or shipping only.",
+      "assert": "Return refundTotal can be 0. BCRS still on request via CR/EVS totals, not 2C2P."
+    },
+    {
+      "code": "RET-SF-04",
+      "name": "Storefront leftover SkyTrax covers BCRS",
+      "channel": "storefront",
+      "assert": "skyTraxVoucherDiscountTotal includes leftover BCRS. Shipping still cash."
+    },
+    {
+      "code": "RET-SF-05",
+      "name": "Storefront two shops one BCRS one not",
+      "channel": "storefront",
+      "assert": "BCRS only on BCRS lines. One request for whole order."
+    },
+    {
+      "code": "RET-MW-01",
+      "name": "MW qty1 unpaid BCRS adds to refundValue",
+      "channel": "mw",
+      "steps": [
+        {"action": "OCC_PLACE_ORDER", "params": {"qty": 2}},
+        {"action": "OCC_MIDDLEWARE_REVISE", "params": {"qty": 1}},
+        {"action": "WAIT_RETURN_COMPLETED"},
+        {"action": "HAC_VERIFY_RETURN_SPLIT", "params": {"source": "FLUENT", "expectRequestCount": 1}}
+      ],
+      "assert": "New FLUENT request. BCRS = 1 * sku. refundTotal = product cash + unpaid BCRS."
+    },
+    {
+      "code": "RET-MW-02",
+      "name": "MW five completed partials same consignment",
+      "channel": "mw",
+      "steps": [
+        {"action": "OCC_PLACE_ORDER", "params": {"qty": 5}},
+        {"action": "OCC_MIDDLEWARE_REVISE", "params": {"qty": 1}, "repeat": 5, "waitCompletedBetween": true}
+      ],
+      "assert": "5 ReturnRequests. Each this-cancel BCRS. Last qty capped to remaining deposit. expectRequestCount 5."
+    },
+    {
+      "code": "RET-MW-03",
+      "name": "MW leftover CR covers BCRS cash 0 for BCRS",
+      "channel": "mw",
+      "assert": "refundTotal stays product-only or 0; rewardsDiscountTotal += this BCRS."
+    },
+    {
+      "code": "RET-MW-04",
+      "name": "MW shipping equals unpaid BCRS still adds 2C2P",
+      "channel": "mw",
+      "setup": "refundValue = product + shipping, shipping == unpaid BCRS (e.g. both 0.50).",
+      "assert": "refundTotal = product + shipping + unpaid. Must not skip 2C2P."
+    },
+    {
+      "code": "RET-MW-05",
+      "name": "MW refundValue already includes unpaid does not double",
+      "channel": "mw",
+      "setup": "refundValue = product + unpaid, delivery != extra.",
+      "assert": "Second apply / process restart does not add unpaid twice."
+    },
+    {
+      "code": "RET-MW-06",
+      "name": "MW shipping on first partial only",
+      "channel": "mw",
+      "assert": "First request may have deliveryCost. Later completed partials deliveryCost 0 or remaining only."
+    },
+    {
+      "code": "RET-CS-01",
+      "name": "CS qty1 typed 0.90 write-off 0.10 unpaid-first",
+      "channel": "cs",
+      "setup": "Line BCRS 1.00 or 2.00, cancel qty 1, type 0.90, refundBcrs true.",
+      "assert": "bcrsDepositTotal 0.90. Unpaid cash first. Remaining 0.10 not refunded."
+    },
+    {
+      "code": "RET-CS-02",
+      "name": "CS qty1 of qty2 10-container line UI cap 0.10 to 1.00",
+      "channel": "cs",
+      "setup": "qty 2, deposit 2.00, 10 containers, return qty 1.",
+      "assert": "Eligible BCRS max = 1.00. UI must reject 2.00. quantityToReturn not returnableQuantity."
+    },
+    {
+      "code": "RET-CS-03",
+      "name": "CS refundBcrs false no BCRS",
+      "channel": "cs",
+      "assert": "bcrsDepositTotal 0. Product cash only."
+    },
+    {
+      "code": "RET-CS-04",
+      "name": "CS typed 0.90 then MW remaining qty after COMPLETED",
+      "channel": "mixed",
+      "setup": "Leftover CR 1 unpaid 1, qty 2. CS qty1 type 0.90. Wait COMPLETED. MW qty1 auto.",
+      "assert": "Two requests. Second unpaid uses remaining 0.10 not original 0.50 share. Total unpaid 2C2P across both <= original unpaid."
+    },
+    {
+      "code": "RET-WMS-01",
+      "name": "WMS payload remaining-line BCRS on partial qty",
+      "channel": "wms",
+      "assert": "SAP_CS allocate remaining line deposit from payload. Distinct from CS UI qty share."
+    },
+    {
+      "code": "RET-WMS-02",
+      "name": "WMS no BCRS payload product only",
+      "channel": "wms",
+      "assert": "refundBcrs false or blank amount clears BCRS on this request."
+    },
+    {
+      "code": "RET-TREX-01",
+      "name": "Trex each event new ReturnRequest",
+      "channel": "trex",
+      "assert": "Two Trex cancels on same line = 2 MIRAKL requests, never reuse. BCRS auto remaining qty * sku."
+    },
+    {
+      "code": "RET-MIX-01",
+      "name": "MW shop A then Trex shop B",
+      "channel": "mixed",
+      "assert": "Each shop its leftover share. Other shop deposit unchanged."
+    },
+    {
+      "code": "RET-MIX-02",
+      "name": "Two lines cancel line1 then line2",
+      "channel": "mw",
+      "assert": "Two completed requests. Line2 leftover not taken by line1."
+    },
+    {
+      "code": "RET-IDEM-01",
+      "name": "Process applyBcrs twice does not double",
+      "channel": "any",
+      "assert": "HAC refundTotal stable after WAIT_RETURN_COMPLETED. Restart calculateRefundAmount SET not ADD."
+    }
+  ]
+}

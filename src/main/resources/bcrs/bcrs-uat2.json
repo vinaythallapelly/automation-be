@@ -1,0 +1,79 @@
+{
+  "baseStoreUid": "cag",
+  "depositPerContainer": 0.10,
+  "sixPackDeposit": 0.60,
+  "promoMinSpend": 50.00,
+  "freeShipMin": 50.00,
+  "skus": {
+    "bcrsYes": {
+      "id": "",
+      "productCode": "",
+      "eligibleForBcrs": true,
+      "bcrsDepositAmount": 0.10,
+      "totalBcrsContainers": 1,
+      "unitPrice": 20.00
+    },
+    "bcrsSixPack": {
+      "id": "",
+      "productCode": "",
+      "eligibleForBcrs": true,
+      "bcrsDepositAmount": 0.60,
+      "totalBcrsContainers": 6,
+      "unitPrice": 20.00
+    },
+    "bcrsNo": {
+      "id": "",
+      "productCode": "",
+      "eligibleForBcrs": false,
+      "bcrsDepositAmount": 0.00,
+      "totalBcrsContainers": 0,
+      "unitPrice": 20.00
+    },
+    "nonBeverage": {
+      "id": "",
+      "productCode": "",
+      "eligibleForBcrs": false,
+      "bcrsDepositAmount": 0.00,
+      "totalBcrsContainers": 0,
+      "unitPrice": 30.00
+    },
+    "promoNearThreshold": {
+      "id": "",
+      "productCode": "",
+      "eligibleForBcrs": true,
+      "bcrsDepositAmount": 0.30,
+      "totalBcrsContainers": 3,
+      "unitPrice": 49.70
+    }
+  },
+  "users": {
+    "crWallet": {
+      "username": "",
+      "userId": "current"
+    }
+  },
+  "queries": {
+    "bcrsYesOffers": "SELECT {o.id}, {o.eligibleForBcrs}, {o.bcrsDepositAmount}, {o.totalBcrsContainers} FROM {Offer AS o} WHERE {o.eligibleForBcrs} = 1",
+    "bcrsNoOffers": "SELECT {o.id}, {o.eligibleForBcrs}, {o.bcrsDepositAmount}, {o.totalBcrsContainers} FROM {Offer AS o} WHERE {o.eligibleForBcrs} = 0",
+    "dummyBcrsSkus": "SELECT {o.id} FROM {Offer AS o} WHERE {o.eligibleForBcrs} = 1",
+    "enableBcrs": "SELECT {bs.uid}, {bs.enableBcrs} FROM {BaseStore AS bs} WHERE {bs.uid} = 'cag'"
+  },
+  "checkout": {
+    "email": "thallapellyvinay2022@gmail.com",
+    "password": "05May1998",
+    "firstName": "Vinay",
+    "lastName": "Automation",
+    "postalCode": "500005",
+    "unit": "#12-45",
+    "phoneNumber": "87654321",
+    "block": "5",
+    "addressLine1": "Changi Village Road",
+    "addressLine2": "CAG",
+    "flightPrefix": "TR",
+    "daysFromToday": 5,
+    "cardName": "Vinay",
+    "cardNumber": "4111111111111111",
+    "cvc": "123",
+    "otp": "123456"
+  }
+}

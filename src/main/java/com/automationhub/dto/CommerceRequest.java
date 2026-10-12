@@ -1,0 +1,60 @@
+package com.automationhub.dto;
+
+import lombok.Getter;
+import lombok.Setter;
+
+import java.util.Map;
+
+@Getter
+@Setter
+public class CommerceRequest {
+    private String env;
+    private String token;
+    private String userId;
+    private String cartId;
+    private String query;
+    private Integer currentPage;
+    private Integer pageSize;
+    private String productCode;
+    private Long quantity;
+    private Integer entryNumber;
+    private String voucherId;
+    private Double redemptionValue;
+    private String redemptionCycle;
+    private String code;
+    private String orderCode;
+    private String clientId;
+    private String clientSecret;
+    private String reason;
+    private String flightNumber;
+    private String formattedDate;
+    private String flightType;
+    private String scheduledTime;
+    private String encryptedValue;
+    private String maskedCardNumber;
+    private String expMonthCardInfo;
+    private String expYearCardInfo;
+    private String paymentType;
+    private String storeCard;
+    private String isIPP;
+    private String cardHolderName;
+    private String v3n6h1l5;
+    private String lang;
+    private String paymentResponse;
+    private Map<String, Object> payload;
+    private Map<String, Object> delivery;
+    private Map<String, Object> collection;
+    private String checkoutType;
+    private String pwpCode;
+    private String invoiceId;
+    private String firstName;
+    private String lastName;
+    private String phone;
+    private String line1;
+    private String line2;
+    private String town;
+    private String postalCode;
+    private String titleCode;
+    private String fields;
+    private String channel;
+}

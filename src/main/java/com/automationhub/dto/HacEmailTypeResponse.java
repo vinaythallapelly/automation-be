@@ -1,0 +1,15 @@
+package com.automationhub.dto;
+
+import lombok.Builder;
+import lombok.Getter;
+
+import java.util.List;
+
+@Getter
+@Builder
+public class HacEmailTypeResponse {
+    private String id;
+    private String label;
+    private String needs;
+    private List<String> fields;
+}

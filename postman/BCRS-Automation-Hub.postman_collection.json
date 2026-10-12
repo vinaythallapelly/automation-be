@@ -1,0 +1,314 @@
+{
+  "info": {
+    "name": "BCRS Automation Hub",
+    "description": "Playwright A1–G1 suites on UAT2. Start the backend first (`mvn spring-boot:run` in automation-be, port 8083).\n\nOrder:\n1. Confirm collection variables: storefrontBasicUser/Password (HTTP gate) and hacUser/Password.\n2. Auth → Register (or Login)\n3. Runs → Run B1-AC-01 (Chromium opens)\n4. Runs → Get run (poll until PASSED/FAILED)\n\nYou do not need terminal env vars. Credentials on each Run request override the backend defaults.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8083" },
+    { "key": "token", "value": "" },
+    { "key": "runId", "value": "RUN-00001" },
+    { "key": "suiteCode", "value": "B1-AC-01" },
+    { "key": "email", "value": "you@local.test" },
+    { "key": "password", "value": "Passw0rd!" },
+    { "key": "storefrontBasicUser", "value": "isc" },
+    { "key": "storefrontBasicPassword", "value": "qD3Ftc" },
+    { "key": "hacUser", "value": "thallapelly.vinay" },
+    { "key": "hacPassword", "value": "thallapelly.vinay" },
+    { "key": "boUser", "value": "thallapelly.vinay" },
+    { "key": "boPassword", "value": "thallapelly.vinay" },
+    { "key": "storefrontUser", "value": "" },
+    { "key": "storefrontPassword", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.token) {",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"BCRS Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"ADMIN\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Creates a user and saves `token`. If email already exists, use Login instead."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.token) {",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Saves `token` for all other requests."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "List actions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/actions"
+          }
+        },
+        {
+          "name": "List suites",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/test-suites"
+          }
+        },
+        {
+          "name": "Get suite by code",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/test-suites/code/{{suiteCode}}",
+            "description": "Change collection variable `suiteCode` (B1-AC-01, A2-AC-01, C1-AC-01, BCRS-A1-G1-WEB, ...)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Runs",
+      "item": [
+        {
+          "name": "Run B1-AC-01 PDP BCRS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"B1-AC-01\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs",
+            "description": "Opens Chromium on UAT2 PDP and asserts BCRS. Sends HTTP basic + HAC creds from collection variables. Saves `runId`."
+          }
+        },
+        {
+          "name": "Run A2-AC-01 cart BCRS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"A2-AC-01\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs",
+            "description": "Playwright add-to-cart qty 10 and cart BCRS line."
+          }
+        },
+        {
+          "name": "Run C1-AC-01 cart UI",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"C1-AC-01\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs"
+          }
+        },
+        {
+          "name": "Run C2-AC-01 checkout BCRS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"C2-AC-01\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs"
+          }
+        },
+        {
+          "name": "Run BCRS-A1-G1-WEB smoke",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"BCRS-A1-G1-WEB\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs",
+            "description": "HAC + storefront smoke. Uses collection variables hacUser / hacPassword."
+          }
+        },
+        {
+          "name": "Run suite by variable",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.runId) pm.collectionVariables.set('runId', json.runId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"suiteId\": \"{{suiteCode}}\",\n  \"runMode\": \"FULL\",\n  \"environment\": \"UAT\",\n  \"httpBasicUser\": \"{{storefrontBasicUser}}\",\n  \"httpBasicPassword\": \"{{storefrontBasicPassword}}\",\n  \"hacUsername\": \"{{hacUser}}\",\n  \"hacPassword\": \"{{hacPassword}}\",\n  \"backofficeUsername\": \"{{boUser}}\",\n  \"backofficePassword\": \"{{boPassword}}\",\n  \"storefrontUsername\": \"{{storefrontUser}}\",\n  \"storefrontPassword\": \"{{storefrontPassword}}\",\n  \"captureScreenshots\": true,\n  \"captureVideo\": false,\n  \"captureLogs\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/runs",
+            "description": "Uses collection variable `suiteCode` (A1-AC-01, B1-EX-01, F1-AC-01, ...)."
+          }
+        },
+        {
+          "name": "Get run",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/runs/{{runId}}",
+            "description": "Poll until status is PASSED or FAILED. `runId` is set by the Run requests."
+          }
+        },
+        {
+          "name": "Get run steps",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/runs/{{runId}}/steps"
+          }
+        },
+        {
+          "name": "List runs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/runs"
+          }
+        },
+        {
+          "name": "Cancel run",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/runs/{{runId}}/cancel"
+          }
+        }
+      ]
+    }
+  ]
+}

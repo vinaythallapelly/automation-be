@@ -1,0 +1,33 @@
+package com.automationhub.controller;
+
+import com.automationhub.dto.HacFileRequest;
+import com.automationhub.dto.HacInspectorResponse;
+import com.automationhub.service.HacOrderExportService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/hac/export")
+@RequiredArgsConstructor
+public class HacExportController {
+
+    private final HacOrderExportService hacOrderExportService;
+
+    @PostMapping("/run")
+    public HacInspectorResponse run(@RequestBody(required = false) HacFileRequest request) {
+        return hacOrderExportService.run(request == null ? new HacFileRequest() : request);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", String.valueOf(exception.getMessage())));
+    }
+}
