@@ -445,6 +445,31 @@ public class CagCommerceClient {
         return read(postEmpty(uri, token));
     }
 
+    /**
+     * Attach an address-book id to the cart, or create a cart delivery address.
+     * saveDeliveryDetails rejects address-book PKs that are not on the cart (CartAddressError).
+     */
+    public JsonNode assignOrCreateDeliveryAddress(CommerceProperties.Target target, String token, String userId,
+                                                 String cartId, CommerceRequest request, String addressId) {
+        if (StringUtils.hasText(addressId)) {
+            try {
+                URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/addresses/delivery"))
+                        .queryParam("addressId", addressId.trim())
+                        .queryParam("lang", occLang(target))
+                        .encode()
+                        .build()
+                        .toUri();
+                JsonNode attached = read(postEmpty(uri, token));
+                if (attached != null && attached.hasNonNull("id")) {
+                    return attached;
+                }
+            } catch (CommerceException ex) {
+                log.warn("OCC attach cart delivery addressId={} failed, creating cart address: {}", addressId, shortError(ex));
+            }
+        }
+        return createDeliveryAddress(target, token, userId, cartId, request);
+    }
+
     public JsonNode validateCart(CommerceProperties.Target target, String token, String userId, String cartId) {
         URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/validateCart"))
                 .queryParam("refreshCart", "true")
@@ -585,6 +610,22 @@ public class CagCommerceClient {
         String url = base + "?invoiceId=" + encodeQuery(invoiceId);
         log.info("2C2P messageRelay {}", url);
         return read(get(URI.create(url), null));
+    }
+
+    /**
+     * OCC {@code OrdersController.placeOrder}: POST /users/{uid}/orders?cartId=
+     * Used when amount payable is 0 (CR/EVS covers the cart). Not 2C2P
+     * {@code /orders/backEndPlaceOrder}.
+     */
+    public JsonNode placeOrder(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders"))
+                .queryParam("cartId", cartId)
+                .queryParam("fields", occFields(target, null))
+                .queryParam("lang", occLang(target))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of()));
     }
 
     public JsonNode backEndPlaceOrder(CommerceProperties.Target target, String token, Object payload) {

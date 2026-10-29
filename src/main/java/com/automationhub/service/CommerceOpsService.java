@@ -3,6 +3,7 @@ package com.automationhub.service;
 import com.automationhub.commerce.CagCommerceClient;
 import com.automationhub.commerce.CommerceException;
 import com.automationhub.commerce.OccChannel;
+import com.automationhub.commerce.OccDeliveryPayloads;
 import com.automationhub.config.CommerceProperties;
 import com.automationhub.dto.CommerceRequest;
 import com.automationhub.dto.CommerceTargetResponse;
@@ -517,18 +518,16 @@ public class CommerceOpsService {
 
     public JsonNode saveHomeDelivery(CommerceRequest request) {
         JsonNode options = client.deliveryOptions(target(request), token(request), user(request), cart(request));
-        JsonNode address = client.createDeliveryAddress(target(request), token(request), user(request), cart(request), request);
+        JsonNode address = client.assignOrCreateDeliveryAddress(
+                target(request), token(request), user(request), cart(request), request, null);
         String addressId = address.path("id").asText(null);
         if (!StringUtils.hasText(addressId)) {
             throw new CommerceException("Delivery address created without id: " + address);
         }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("addressId", addressId);
-        List<Map<String, Object>> shipping = shippingOptionsFrom(options);
-        if (shipping.isEmpty()) {
-            throw new CommerceException("getDeliveryOptions returned no shipping option/date — cannot saveDeliveryDetails");
-        }
-        body.put("shippingOptions", shipping);
+        Map<String, Object> incoming = new LinkedHashMap<>();
+        incoming.put("addressId", addressId);
+        Map<String, Object> body = normalizeSaveDelivery(incoming, options);
+        log.info("OCC saveDeliveryDetails (place-order/home) payload={}", body);
         return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
     }
 
@@ -580,10 +579,43 @@ public class CommerceOpsService {
         if (request.getDelivery() == null || request.getDelivery().isEmpty()) {
             throw new CommerceException("delivery payload is required");
         }
+        Map<String, Object> incoming = request.getDelivery();
+        applyDeliveryAddressFields(request, incoming);
+        JsonNode cartAddress = client.assignOrCreateDeliveryAddress(
+                target(request), token(request), user(request), cart(request), request, text(incoming.get("addressId")));
+        String cartAddressId = cartAddress.path("id").asText(null);
+        if (!StringUtils.hasText(cartAddressId)) {
+            throw new CommerceException("Cart delivery address created without id: " + cartAddress);
+        }
+        incoming.put("addressId", cartAddressId);
         JsonNode live = client.deliveryOptions(target(request), token(request), user(request), cart(request));
-        Map<String, Object> body = normalizeSaveDelivery(request.getDelivery(), live);
+        Map<String, Object> body = normalizeSaveDelivery(incoming, live);
         log.info("OCC saveDeliveryDetails payload={}", body);
         return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
+    }
+
+    private void applyDeliveryAddressFields(CommerceRequest request, Map<String, Object> incoming) {
+        if (!StringUtils.hasText(request.getFirstName())) {
+            request.setFirstName(text(incoming.get("firstName")));
+        }
+        if (!StringUtils.hasText(request.getLastName())) {
+            request.setLastName(text(incoming.get("lastName")));
+        }
+        if (!StringUtils.hasText(request.getLine1())) {
+            request.setLine1(text(incoming.get("line1")));
+        }
+        if (!StringUtils.hasText(request.getLine2())) {
+            request.setLine2(text(incoming.get("line2")));
+        }
+        if (!StringUtils.hasText(request.getTown())) {
+            request.setTown(text(incoming.get("town")));
+        }
+        if (!StringUtils.hasText(request.getPostalCode())) {
+            request.setPostalCode(text(incoming.get("postalCode")));
+        }
+        if (!StringUtils.hasText(request.getPhone())) {
+            request.setPhone(text(incoming.get("phone")));
+        }
     }
 
     public JsonNode saveCollection(CommerceRequest request) {
@@ -656,6 +688,10 @@ public class CommerceOpsService {
             throw new CommerceException("invoiceId is required (2C2P paymentResponse.invoiceNo)");
         }
         return client.messageRelay(request.getInvoiceId().trim());
+    }
+
+    public JsonNode placeOrder(CommerceRequest request) {
+        return client.placeOrder(target(request), token(request), user(request), cart(request));
     }
 
     public JsonNode backEndPlaceOrder(CommerceRequest request) {
@@ -1004,19 +1040,17 @@ public class CommerceOpsService {
             }
         }
         List<Map<String, Object>> fromLive = shippingOptionsFrom(liveOptions);
-        List<Map<String, Object>> shipping = new ArrayList<>();
+        List<Map<String, Object>> matched = new ArrayList<>();
         for (Map<String, Object> req : requested) {
-            Map<String, Object> matched = matchShippingOption(req, liveOptions);
-            if (matched != null) {
-                shipping.add(matched);
+            Map<String, Object> option = matchShippingOption(req, liveOptions);
+            if (option != null) {
+                matched.add(option);
             }
         }
-        if (shipping.isEmpty() && requested.isEmpty()) {
-            shipping.addAll(fromLive);
-        }
+        List<Map<String, Object>> shipping = OccDeliveryPayloads.unionShippingOptions(matched, fromLive);
         if (shipping.isEmpty()) {
             throw new CommerceException("No OCC shipping option matched getDeliveryOptions. "
-                    + "Need CagShippingMode.code plus nested deliveryDetail {code, deliveryDate}. Available="
+                    + "Need CagShippingMode.code plus nested deliveryDetail {code, deliveryDate} for every live shipping mode. Available="
                     + availableShippingSummary(liveOptions));
         }
         body.put("shippingOptions", shipping);

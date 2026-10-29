@@ -17,6 +17,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -143,34 +145,138 @@ public class ApiCatalogService {
     }
 
     public CatalogEnvironment upsertEnvironment(CatalogEnvironment incoming) {
-        if (incoming == null || !StringUtils.hasText(incoming.getId())) {
-            throw new IllegalArgumentException("Environment id is required");
+        lock.lock();
+        try {
+            CatalogEnvironment saved = upsertEnvironmentUnlocked(incoming);
+            saveUnlocked();
+            return saved;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Merges environments and collections into the on-disk catalog without replacing Hub/OCC.
+     * Existing collections keep their requests; imported requests are appended or updated by id.
+     */
+    public ApiCatalogFile importCatalog(ApiCatalogFile incoming) {
+        if (incoming == null) {
+            throw new IllegalArgumentException("Import body is required");
         }
         lock.lock();
         try {
-            int index = -1;
-            for (int i = 0; i < catalog.getEnvironments().size(); i++) {
-                if (incoming.getId().equals(catalog.getEnvironments().get(i).getId())) {
-                    index = i;
-                    break;
+            if (incoming.getEnvironments() != null) {
+                for (CatalogEnvironment environment : incoming.getEnvironments()) {
+                    upsertEnvironmentUnlocked(environment);
                 }
             }
-            if (index < 0) {
-                catalog.getEnvironments().add(incoming);
-            } else {
-                CatalogEnvironment existing = catalog.getEnvironments().get(index);
-                if (StringUtils.hasText(incoming.getName())) {
-                    existing.setName(incoming.getName());
+            if (incoming.getCollections() != null) {
+                for (CatalogCollection collection : incoming.getCollections()) {
+                    importCollectionUnlocked(collection);
                 }
-                if (incoming.getVariables() != null) {
-                    existing.getVariables().putAll(incoming.getVariables());
-                }
-                incoming = existing;
             }
             saveUnlocked();
-            return incoming;
+            return catalog;
         } finally {
             lock.unlock();
+        }
+    }
+
+    private CatalogEnvironment upsertEnvironmentUnlocked(CatalogEnvironment incoming) {
+        if (incoming == null) {
+            throw new IllegalArgumentException("Environment is required");
+        }
+        if (!StringUtils.hasText(incoming.getId()) && !StringUtils.hasText(incoming.getName())) {
+            throw new IllegalArgumentException("Environment name is required");
+        }
+        if (!StringUtils.hasText(incoming.getId())) {
+            incoming.setId(slug(incoming.getName()));
+        }
+        if (!StringUtils.hasText(incoming.getName())) {
+            incoming.setName(incoming.getId());
+        }
+        if (incoming.getVariables() == null) {
+            incoming.setVariables(new LinkedHashMap<>());
+        }
+        int index = -1;
+        for (int i = 0; i < catalog.getEnvironments().size(); i++) {
+            if (incoming.getId().equals(catalog.getEnvironments().get(i).getId())) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            catalog.getEnvironments().add(incoming);
+            return incoming;
+        }
+        CatalogEnvironment existing = catalog.getEnvironments().get(index);
+        existing.setName(incoming.getName());
+        existing.setVariables(new LinkedHashMap<>(incoming.getVariables()));
+        return existing;
+    }
+
+    private void importCollectionUnlocked(CatalogCollection incoming) {
+        if (incoming == null || (!StringUtils.hasText(incoming.getName()) && !StringUtils.hasText(incoming.getId()))) {
+            throw new IllegalArgumentException("Collection name is required");
+        }
+        if (!StringUtils.hasText(incoming.getId())) {
+            incoming.setId(slug(incoming.getName()));
+        }
+        int index = indexOfCollection(incoming.getId());
+        if (index < 0) {
+            if (incoming.getRequests() == null) {
+                incoming.setRequests(new ArrayList<>());
+            }
+            for (CatalogRequest request : incoming.getRequests()) {
+                prepareImportedRequest(incoming.getId(), request);
+            }
+            catalog.getCollections().add(incoming);
+            return;
+        }
+        CatalogCollection existing = catalog.getCollections().get(index);
+        if (StringUtils.hasText(incoming.getName())) {
+            existing.setName(incoming.getName());
+        }
+        if (incoming.getDescription() != null) {
+            existing.setDescription(incoming.getDescription());
+        }
+        if (incoming.getBaseUrl() != null) {
+            existing.setBaseUrl(incoming.getBaseUrl());
+        }
+        if (StringUtils.hasText(incoming.getKind())) {
+            existing.setKind(incoming.getKind());
+        }
+        if (incoming.getEnvironmentId() != null) {
+            existing.setEnvironmentId(incoming.getEnvironmentId());
+        }
+        if (incoming.getRequests() == null) {
+            return;
+        }
+        for (CatalogRequest request : incoming.getRequests()) {
+            prepareImportedRequest(existing.getId(), request);
+            int requestIndex = indexOfRequest(existing, request.getId());
+            if (requestIndex < 0) {
+                existing.getRequests().add(request);
+            } else {
+                mergeRequest(existing.getRequests().get(requestIndex), request);
+            }
+        }
+    }
+
+    private void prepareImportedRequest(String collectionId, CatalogRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Request is required");
+        }
+        if (!StringUtils.hasText(request.getMethod())) {
+            request.setMethod("GET");
+        } else {
+            request.setMethod(request.getMethod().toUpperCase(Locale.ROOT));
+        }
+        if (!StringUtils.hasText(request.getId())) {
+            request.setId(slug(collectionId + "-" + request.getName() + "-" + request.getMethod()));
+        }
+        if (request.getHeaders() == null) {
+            request.setHeaders(new LinkedHashMap<>());
         }
     }
 

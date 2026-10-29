@@ -2,7 +2,9 @@ package com.automationhub.controller;
 
 import com.automationhub.dto.HacFileRequest;
 import com.automationhub.dto.HacInspectorResponse;
+import com.automationhub.dto.HacRewardsInspectorRequest;
 import com.automationhub.service.HacOrderInspectorService;
+import com.automationhub.service.HacRewardsInspectorService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,10 +22,16 @@ import java.util.Map;
 public class HacInspectorController {
 
     private final HacOrderInspectorService hacOrderInspectorService;
+    private final HacRewardsInspectorService hacRewardsInspectorService;
 
     @PostMapping("/run")
     public HacInspectorResponse run(@RequestBody(required = false) HacFileRequest request) {
         return hacOrderInspectorService.run(request == null ? new HacFileRequest() : request);
+    }
+
+    @PostMapping("/rewards")
+    public HacInspectorResponse rewards(@RequestBody(required = false) HacRewardsInspectorRequest request) {
+        return hacRewardsInspectorService.run(request == null ? new HacRewardsInspectorRequest() : request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

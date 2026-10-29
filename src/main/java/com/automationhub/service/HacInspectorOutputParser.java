@@ -37,7 +37,7 @@ public class HacInspectorOutputParser {
         if (snapshot != null && snapshot.get("error") != null) {
             return String.valueOf(snapshot.get("error"));
         }
-        if (snapshot != null && snapshot.get("code") != null && StringUtils.hasText(String.valueOf(snapshot.get("code")))) {
+        if (snapshot != null && hasIdentity(snapshot)) {
             return null;
         }
         if (StringUtils.hasText(output) && output.contains("Script execution has failed")) {
@@ -50,5 +50,21 @@ public class HacInspectorOutputParser {
             return "HAC Groovy failed. See HAC log.";
         }
         return "Inspector dump was empty. See HAC log.";
+    }
+
+    private static boolean hasIdentity(Map<String, Object> snapshot) {
+        if (hasText(snapshot.get("code")) || hasText(snapshot.get("uid"))
+                || hasText(snapshot.get("ciamUID")) || hasText(snapshot.get("cardNumber"))) {
+            return true;
+        }
+        Object atlas = snapshot.get("atlas");
+        if (atlas instanceof Map<?, ?> map) {
+            return map.get("bean") != null;
+        }
+        return false;
+    }
+
+    private static boolean hasText(Object value) {
+        return value != null && StringUtils.hasText(String.valueOf(value));
     }
 }

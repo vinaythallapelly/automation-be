@@ -1,5 +1,6 @@
 package com.automationhub;
 
+import com.automationhub.config.AtlasProperties;
 import com.automationhub.config.CommerceProperties;
 import com.automationhub.config.UatProperties;
 import org.springframework.boot.SpringApplication;
@@ -11,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableScheduling
 @EnableAsync
-@EnableConfigurationProperties({UatProperties.class, CommerceProperties.class})
+@EnableConfigurationProperties({UatProperties.class, CommerceProperties.class, AtlasProperties.class})
 public class AutomationBackendApplication {
 
     public static void main(String[] args) {

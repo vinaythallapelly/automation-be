@@ -190,6 +190,11 @@ public class CommerceController {
         return json(commerceOpsService.messageRelay(request));
     }
 
+    @PostMapping("/orders/place")
+    public Object placeOrder(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.placeOrder(request));
+    }
+
     @PostMapping("/orders/backend")
     public Object backEndPlaceOrder(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.backEndPlaceOrder(request));

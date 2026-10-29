@@ -28,6 +28,28 @@ class HacInspectorOutputParserTest {
     }
 
     @Test
+    void rewardsDumpWithUidIsSuccess() {
+        String output = """
+                ###BEGIN_INSPECTOR###
+                {"uid":"v9vi199@gmail.com","ciamUID":"81af","crPoints":{"currentTier":"PLATINUM"}}
+                ###END_INSPECTOR###
+                """;
+        Map<String, Object> snapshot = parser.parse(output);
+        assertEquals("v9vi199@gmail.com", snapshot.get("uid"));
+        assertEquals(null, parser.errorOf(snapshot, output));
+    }
+
+    @Test
+    void atlasDumpWithoutHybrisUidIsSuccess() {
+        String output = """
+                ###BEGIN_INSPECTOR###
+                {"ciamUID":"81af","atlas":{"bean":"atlasIntegrationService","calls":[]}}
+                ###END_INSPECTOR###
+                """;
+        assertEquals(null, parser.errorOf(parser.parse(output), output));
+    }
+
+    @Test
     void groovyStackWithoutDumpIsError() {
         String output = """
                 === STACK ===

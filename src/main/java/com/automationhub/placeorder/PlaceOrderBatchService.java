@@ -44,6 +44,7 @@ public class PlaceOrderBatchService {
     private final UatProperties uatProperties;
     private final PlaceOrderPlaywrightBridge playwright;
     private final PlaceOrderEvidenceStore evidenceStore;
+    private final PlaceOrderUserStore userStore;
     private final ObjectMapper objectMapper;
 
     private final ConcurrentHashMap<String, PlaceOrderModels.BatchStatus> jobs = new ConcurrentHashMap<>();
@@ -54,6 +55,7 @@ public class PlaceOrderBatchService {
     });
 
     public PlaceOrderModels.BatchStatus start(PlaceOrderModels.BatchRequest request) {
+        ensureHubToken(request);
         validate(request);
         PlaceOrderModels.BatchStatus job = new PlaceOrderModels.BatchStatus();
         job.setJobId("po-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
@@ -238,10 +240,8 @@ public class PlaceOrderBatchService {
             }
 
             JsonNode cart = commerce.getCart(occ);
-            for (PlaceOrderModels.ConsignmentSpec consignment : item.spec.getConsignments()) {
-                saveCollection(occ, consignment, job, session);
-                cart = commerce.getCart(occ);
-            }
+            saveCheckoutDetails(occ, item.spec.getConsignments(), job, session);
+            cart = commerce.getCart(occ);
 
             applyRewards(occ, item.spec, job, session);
             if (request.isValidateCart()) {
@@ -254,26 +254,35 @@ public class PlaceOrderBatchService {
             }
 
             cart = commerce.getCart(occ);
-            double payable = money(cart.path("totalPriceWithTax")) > 0
+            double payable = cart.has("totalPriceWithTax")
                     ? money(cart.path("totalPriceWithTax"))
                     : money(cart.path("totalPrice"));
             String paymentType = firstNonBlank(item.spec.getPaymentType(), request.getPaymentType(), "ATOME");
             String fallback = firstNonBlank(item.spec.getFallbackPaymentType(), request.getFallbackPaymentType(), "creditcard");
             session.setPaymentType(paymentType);
 
+            String orderCode = "";
             if (payable <= 0.009) {
-                phase(job, session, "pay", "Payable is 0 — skip hosted payment");
+                phase(job, session, "pay", "Payable is 0 — OCC placeOrder (no 2C2P)");
+                if (skyTraxApplied(cart)) {
+                    phase(job, session, "pay", "redeemSkyTraxVoucher");
+                    commerce.redeemSkyTrax(occ);
+                }
+                JsonNode placed = commerce.placeOrder(occ);
+                orderCode = orderCode(placed);
             } else {
                 pay(job, request, browser, occ, session, paymentType, fallback);
             }
 
-            JsonNode checked = null;
-            try {
-                checked = commerce.checkOrder(occ);
-            } catch (Exception ignored) {
-                checked = null;
+            if (!StringUtils.hasText(orderCode)) {
+                JsonNode checked = null;
+                try {
+                    checked = commerce.checkOrder(occ);
+                } catch (Exception ignored) {
+                    checked = null;
+                }
+                orderCode = orderCode(checked);
             }
-            String orderCode = orderCode(checked);
             if (!StringUtils.hasText(orderCode)) {
                 try {
                     JsonNode orders = commerce.recentOrders(occ);
@@ -390,62 +399,83 @@ public class PlaceOrderBatchService {
         }
     }
 
-    private void saveCollection(CommerceRequest occ, PlaceOrderModels.ConsignmentSpec consignment,
-                                PlaceOrderModels.BatchStatus job, PlaceOrderModels.SessionStatus session) {
-        String type = consignment.getCheckoutType() == null ? "" : consignment.getCheckoutType().trim();
-        if ("ARRIVAL".equalsIgnoreCase(type) || "DEPARTURE".equalsIgnoreCase(type)) {
-            phase(job, session, "collection", "Save " + type + " flight");
-            occ.setFlightType(type);
-            occ.setFlightNumber(firstNonBlank(consignment.getFlightNumber(), "SQ"));
-            String day = firstNonBlank(consignment.getFlightDate(), LocalDate.now().plusDays(5).toString());
-            occ.setFormattedDate(day);
-            occ.setScheduledTime(day + "T00:00:00");
-            commerce.saveFlight(occ);
-            return;
+    /**
+     * Mixed cart: save each needed flight once, then one saveDeliveryDetails with every
+     * getDeliveryOptions shippingOptions row (same as Checkout 1). Landside is a separate
+     * saveLandsideDeliveryInfo call.
+     */
+    private void saveCheckoutDetails(CommerceRequest occ, List<PlaceOrderModels.ConsignmentSpec> consignments,
+                                     PlaceOrderModels.BatchStatus job, PlaceOrderModels.SessionStatus session) {
+        boolean departure = false;
+        boolean arrival = false;
+        boolean home = false;
+        boolean landside = false;
+        PlaceOrderModels.ConsignmentSpec flightSource = null;
+        PlaceOrderModels.ConsignmentSpec homeSource = null;
+        PlaceOrderModels.ConsignmentSpec landsideSource = null;
+        for (PlaceOrderModels.ConsignmentSpec consignment : consignments) {
+            String type = consignment.getCheckoutType() == null ? "" : consignment.getCheckoutType().trim();
+            if ("DEPARTURE".equalsIgnoreCase(type)) {
+                departure = true;
+                if (flightSource == null) {
+                    flightSource = consignment;
+                }
+            }
+            if ("ARRIVAL".equalsIgnoreCase(type) || "HOMEDELIVERYTRAVELLER".equalsIgnoreCase(type)) {
+                arrival = true;
+                if (flightSource == null) {
+                    flightSource = consignment;
+                }
+            }
+            if (type.toUpperCase().startsWith("HOMEDELIVERY")) {
+                home = true;
+                if (homeSource == null) {
+                    homeSource = consignment;
+                }
+            }
+            if ("LANDSIDE".equalsIgnoreCase(type)) {
+                landside = true;
+                landsideSource = consignment;
+            }
         }
-        if ("HOMEDELIVERYTRAVELLER".equalsIgnoreCase(type)) {
-            phase(job, session, "collection", "Save traveller flight then home delivery");
-            occ.setFlightType("ARRIVAL");
-            occ.setFlightNumber(firstNonBlank(consignment.getFlightNumber(), "SQ"));
-            String day = firstNonBlank(consignment.getFlightDate(), LocalDate.now().plusDays(5).toString());
-            occ.setFormattedDate(day);
-            occ.setScheduledTime(day + "T00:00:00");
-            commerce.saveFlight(occ);
-            occ.setFirstName(firstNonBlank(consignment.getFirstName(), "Vinay"));
-            occ.setLastName(firstNonBlank(consignment.getLastName(), "Hub"));
-            occ.setLine1(firstNonBlank(consignment.getLine1(), "59 Tuas South Ave 1, 637401, Singapore"));
-            occ.setPostalCode(firstNonBlank(consignment.getPostalCode(), "637401"));
-            occ.setPhone(firstNonBlank(consignment.getPhone(), "62988967"));
+        if (departure) {
+            saveFlight(occ, "DEPARTURE", flightSource, job, session);
+        }
+        if (arrival) {
+            saveFlight(occ, "ARRIVAL", flightSource, job, session);
+        }
+        if (home) {
+            phase(job, session, "collection",
+                    "getDeliveryOptions + attach cart address + saveDeliveryDetails (all shippingOptions)");
+            occ.setFirstName(firstNonBlank(homeSource == null ? null : homeSource.getFirstName(), "Vinay"));
+            occ.setLastName(firstNonBlank(homeSource == null ? null : homeSource.getLastName(), "Hub"));
+            occ.setLine1(firstNonBlank(homeSource == null ? null : homeSource.getLine1(), "59 Tuas South Ave 1, 637401, Singapore"));
+            occ.setPostalCode(firstNonBlank(homeSource == null ? null : homeSource.getPostalCode(), "637401"));
+            occ.setPhone(firstNonBlank(homeSource == null ? null : homeSource.getPhone(), "62988967"));
             occ.setTown("Singapore");
-            commerce.saveHomeDelivery(occ);
-            return;
+            JsonNode saved = commerce.saveHomeDelivery(occ);
+            if (occFailed(saved)) {
+                throw new CommerceException("saveDeliveryDetails failed: " + saved);
+            }
         }
-        if (type.toUpperCase().startsWith("HOMEDELIVERY")) {
-            phase(job, session, "collection", "Save home delivery");
-            occ.setFirstName(firstNonBlank(consignment.getFirstName(), "Vinay"));
-            occ.setLastName(firstNonBlank(consignment.getLastName(), "Hub"));
-            occ.setLine1(firstNonBlank(consignment.getLine1(), "59 Tuas South Ave 1, 637401, Singapore"));
-            occ.setPostalCode(firstNonBlank(consignment.getPostalCode(), "637401"));
-            occ.setPhone(firstNonBlank(consignment.getPhone(), "62988967"));
-            occ.setTown("Singapore");
-            commerce.saveHomeDelivery(occ);
-            return;
-        }
-        if ("LANDSIDE".equalsIgnoreCase(type)) {
+        if (landside) {
             phase(job, session, "collection",
                     "Get landside collectionDetails from getDeliveryOptions, then saveLandsideDeliveryInfo");
             Map<String, Object> collection = new LinkedHashMap<>();
-            if (StringUtils.hasText(consignment.getCollectionCode())) {
-                collection.put("code", consignment.getCollectionCode().trim());
+            if (landsideSource != null && StringUtils.hasText(landsideSource.getCollectionCode())) {
+                collection.put("code", landsideSource.getCollectionCode().trim());
             }
-            if (StringUtils.hasText(consignment.getCollectionDate())) {
-                String day = consignment.getCollectionDate().trim();
+            if (landsideSource != null && StringUtils.hasText(landsideSource.getCollectionDate())) {
+                String day = landsideSource.getCollectionDate().trim();
                 collection.put("collectionDate", day.length() > 10 ? day : day + "T00:00:00");
             }
-            if (StringUtils.hasText(consignment.getCollectionSlot())) {
-                collection.put("collectionSlot", consignment.getCollectionSlot().trim());
+            if (landsideSource != null && StringUtils.hasText(landsideSource.getCollectionSlot())) {
+                collection.put("collectionSlot", landsideSource.getCollectionSlot().trim());
             }
-            String phone = firstNonBlank(consignment.getContactNumber(), consignment.getPhone(), "81212447");
+            String phone = firstNonBlank(
+                    landsideSource == null ? null : landsideSource.getContactNumber(),
+                    landsideSource == null ? null : landsideSource.getPhone(),
+                    "81212447");
             collection.put("contactNumber", phone);
             occ.setPhone(phone);
             occ.setCollection(collection);
@@ -454,6 +484,17 @@ public class PlaceOrderBatchService {
                 throw new CommerceException("saveLandsideDeliveryInfo failed: " + saved);
             }
         }
+    }
+
+    private void saveFlight(CommerceRequest occ, String flightType, PlaceOrderModels.ConsignmentSpec source,
+                            PlaceOrderModels.BatchStatus job, PlaceOrderModels.SessionStatus session) {
+        phase(job, session, "collection", "Save " + flightType + " flight");
+        occ.setFlightType(flightType);
+        occ.setFlightNumber(firstNonBlank(source == null ? null : source.getFlightNumber(), "SQ"));
+        String day = firstNonBlank(source == null ? null : source.getFlightDate(), LocalDate.now().plusDays(5).toString());
+        occ.setFormattedDate(day);
+        occ.setScheduledTime(day + "T00:00:00");
+        commerce.saveFlight(occ);
     }
 
     private void applyRewards(CommerceRequest occ, PlaceOrderModels.OrderSpec spec,
@@ -492,12 +533,13 @@ public class PlaceOrderBatchService {
                     ? rewards.path("skyTrax").path("maximumRedemptionAmount").asDouble(
                     rewards.path("skyTrax").path("totalVoucherValue").asDouble(0))
                     : (spec.getEvsAmount() == null ? 0 : spec.getEvsAmount());
-            if (amount > 0) {
+            amount = Math.floor(amount / 5.0) * 5.0;
+            if (amount >= 5) {
                 phase(job, session, "rewards", "Redeem Skytrax S$" + amount);
                 occ.setRedemptionValue(amount);
                 commerce.applySkyTrax(occ);
             } else {
-                phase(job, session, "rewards", "e-vouchers skipped — no Skytrax value");
+                phase(job, session, "rewards", "e-vouchers skipped — Skytrax needs S$5 steps (requested " + amount + ")");
             }
         }
     }
@@ -594,6 +636,11 @@ public class PlaceOrderBatchService {
         return "FAILURE".equalsIgnoreCase(status) || "ERROR".equalsIgnoreCase(status);
     }
 
+    private static boolean isNonTraveller(String type) {
+        String value = type == null ? "" : type.trim().toUpperCase();
+        return "LANDSIDE".equals(value) || "HOMEDELIVERYNONTRAVELLER".equals(value);
+    }
+
     private boolean browserClosed(Throwable error) {
         String text = error == null ? "" : String.valueOf(error.getMessage());
         return text.contains("TargetClosed") || text.contains("has been closed") || text.contains("Browser has been closed");
@@ -666,12 +713,36 @@ public class PlaceOrderBatchService {
         return occ;
     }
 
+    private void ensureHubToken(PlaceOrderModels.BatchRequest request) {
+        if (request != null && StringUtils.hasText(request.getToken())) {
+            return;
+        }
+        if (request == null || !StringUtils.hasText(request.getEnv())) {
+            throw new CommerceException("OCC env is required (header env: local/uat/sit)");
+        }
+        CommerceRequest occ = new CommerceRequest();
+        occ.setEnv(request.getEnv());
+        occ.setChannel(request.getChannel());
+        Map<String, Object> guest = commerce.appToken(occ);
+        Object token = guest.get("token");
+        if (token == null || !StringUtils.hasText(String.valueOf(token))) {
+            throw new CommerceException("OCC guest token could not be minted — check env");
+        }
+        request.setToken(String.valueOf(token));
+        if (!StringUtils.hasText(request.getUserId())) {
+            request.setUserId("anonymous");
+        }
+    }
+
     private void validate(PlaceOrderModels.BatchRequest request) {
         if (request == null || request.getOrders() == null || request.getOrders().isEmpty()) {
             throw new CommerceException("Add at least one order block");
         }
-        if (!StringUtils.hasText(request.getEnv()) || !StringUtils.hasText(request.getToken())) {
-            throw new CommerceException("CIAM hub session is required to search/start the batch");
+        if (!StringUtils.hasText(request.getEnv())) {
+            throw new CommerceException("OCC env is required (header env: local/uat/sit)");
+        }
+        if (!StringUtils.hasText(request.getToken())) {
+            throw new CommerceException("OCC guest token could not be minted — check env");
         }
         if (request.getOrders().size() > MAX_ORDERS) {
             throw new CommerceException("Max " + MAX_ORDERS + " order blocks");
@@ -686,14 +757,24 @@ public class PlaceOrderBatchService {
             }
             int copies = Math.min(MAX_COPIES, Math.max(1, order.getCopies()));
             total += copies;
+            boolean traveller = false;
+            boolean nonTraveller = false;
             for (PlaceOrderModels.ConsignmentSpec consignment : order.getConsignments()) {
                 if (consignment.getProducts() == null || consignment.getProducts().isEmpty()) {
                     throw new CommerceException("Each consignment needs at least one product");
                 }
                 String type = consignment.getCheckoutType();
-                if (("ARRIVAL".equalsIgnoreCase(type) || "DEPARTURE".equalsIgnoreCase(type)) && !StringUtils.hasText(consignment.getFlightNumber())) {
-                    throw new CommerceException("Flight number is required for " + type);
+                if (!StringUtils.hasText(type)) {
+                    throw new CommerceException("Each product line needs a checkoutType");
                 }
+                if (isNonTraveller(type)) {
+                    nonTraveller = true;
+                } else {
+                    traveller = true;
+                }
+            }
+            if (traveller && nonTraveller) {
+                throw new CommerceException("One order cannot mix traveller and non-traveller products");
             }
         }
         if (total > 30) {
@@ -730,40 +811,19 @@ public class PlaceOrderBatchService {
     }
 
     private boolean hasPlaceCredentials(PlaceOrderModels.OrderSpec spec) {
-        return spec != null
-                && StringUtils.hasText(spec.getEmail())
-                && (StringUtils.hasText(spec.getPassword()) || StringUtils.hasText(spec.getAccessToken()));
+        if (spec == null || !StringUtils.hasText(spec.getEmail())) {
+            return false;
+        }
+        if (StringUtils.hasText(spec.getPassword()) || StringUtils.hasText(spec.getAccessToken())) {
+            return true;
+        }
+        return userStore.find(spec.getEmail())
+                .filter(user -> StringUtils.hasText(user.getPassword()) || StringUtils.hasText(user.getAccessToken()))
+                .isPresent();
     }
 
     private PlaceOrderModels.OrderSpec credentials(PlaceOrderModels.BatchRequest request, List<Work> items) {
-        PlaceOrderModels.OrderSpec first = items.get(0).spec;
-        if (hasPlaceCredentials(first)) {
-            return first;
-        }
-        String email = StringUtils.hasText(first.getEmail()) ? first.getEmail().trim()
-                : (request.getEmail() == null ? "" : request.getEmail().trim());
-        if (!StringUtils.hasText(email)) {
-            return null;
-        }
-        for (PlaceOrderModels.OrderSpec order : request.getOrders()) {
-            if (email.equalsIgnoreCase(order.getEmail()) && hasPlaceCredentials(order)) {
-                return order;
-            }
-        }
-        if (request.getCustomers() != null) {
-            for (PlaceOrderModels.CustomerSpec customer : request.getCustomers()) {
-                if (customer != null && email.equalsIgnoreCase(customer.getEmail())
-                        && (StringUtils.hasText(customer.getPassword()) || StringUtils.hasText(customer.getAccessToken()))) {
-                    PlaceOrderModels.OrderSpec copy = new PlaceOrderModels.OrderSpec();
-                    copy.setEmail(customer.getEmail().trim());
-                    copy.setPassword(customer.getPassword());
-                    copy.setAccessToken(customer.getAccessToken());
-                    copy.setUserSource("account");
-                    return copy;
-                }
-            }
-        }
-        return null;
+        return PlaceOrderCredentials.resolve(items.get(0).spec, request, userStore);
     }
 
     private String userKey(PlaceOrderModels.BatchRequest request, PlaceOrderModels.OrderSpec spec) {

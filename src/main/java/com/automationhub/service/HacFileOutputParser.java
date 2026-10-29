@@ -18,7 +18,7 @@ public class HacFileOutputParser {
             "###BEGIN_FILE###\\s+kind=(\\S+)\\s+name=(.*?)\\s+s3=(\\S+)\\s+truncated=(true|false)\\s+bytes=(\\d+)",
             Pattern.DOTALL);
     private static final Pattern LOCATION = Pattern.compile(
-            "(?m)^(XML|TXT|REFUND XML|REFUND TXT|SALES CDI|REFUND CDI|SHOP TOGETHER SALES CDI|SHOP TOGETHER REFUND CDI|CUSTOMER CDI|MASTER SALES|MERCHANT SALES):\\s+(\\S+)");
+            "(?m)^(XML|TXT|REFUND XML|REFUND TXT|SALES CDI|REFUND CDI|SHOP TOGETHER SALES CDI|SHOP TOGETHER REFUND CDI|CUSTOMER CDI|MASTER SALES|MERCHANT SALES|RECEIPT_A|RECEIPT_B|DO_SLIP|ACK_SLIP|DROPSHIP_ACK|AIRWAY_BILL|CANCELLED|PDF):\\s+(\\S+)");
 
     public List<HacFilePayload> parse(String output) {
         Map<String, HacFilePayload> files = new LinkedHashMap<>();

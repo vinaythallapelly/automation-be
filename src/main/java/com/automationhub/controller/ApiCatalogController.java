@@ -79,6 +79,16 @@ public class ApiCatalogController {
         apiCatalogService.deleteRequest(collectionId, requestId);
     }
 
+    @PostMapping("/import")
+    public ApiCatalogFile importCatalog(@RequestBody ApiCatalogFile incoming) {
+        return apiCatalogService.importCatalog(incoming);
+    }
+
+    @PostMapping("/environments")
+    public CatalogEnvironment createEnvironment(@RequestBody CatalogEnvironment environment) {
+        return apiCatalogService.upsertEnvironment(environment);
+    }
+
     @PutMapping("/environments/{environmentId}")
     public CatalogEnvironment updateEnvironment(
             @PathVariable String environmentId,
