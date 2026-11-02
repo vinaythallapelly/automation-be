@@ -34,9 +34,8 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class PlaceOrderBatchService {
 
-    private static final int MAX_ORDERS = 10;
-    private static final int MAX_COPIES = 10;
-    private static final int MAX_WORKERS = 10;
+    /** Distinct CIAM users that may run Playwright at the same time. Extra users wait in series. */
+    private static final int MAX_PARALLEL_USERS = 20;
 
     private final CommerceOpsService commerce;
     private final CagCommerceClient client;
@@ -63,32 +62,107 @@ public class PlaceOrderBatchService {
         job.setEnv(request.getEnv());
         job.setHeadless(request.isHeadless());
         job.setStartedAt(Instant.now().toString());
-        job.setMaxWorkers(MAX_WORKERS);
+        job.setMaxWorkers(MAX_PARALLEL_USERS);
         Counts counts = counts(request);
         job.setOrderCount(counts.orders);
         job.setConsignmentCount(counts.consignments);
         job.setProductCount(counts.products);
+        job.setRecipe(PlaceOrderRecipe.sanitize(objectMapper, request));
         jobs.put(job.getJobId(), job);
+        evidenceStore.write(job);
         pool.submit(() -> runJob(job, request));
         return snapshot(job);
     }
 
+    public List<PlaceOrderModels.JobSummary> history() {
+        Map<String, PlaceOrderModels.JobSummary> byId = new LinkedHashMap<>();
+        for (PlaceOrderModels.JobSummary row : evidenceStore.list()) {
+            if (row != null && StringUtils.hasText(row.getJobId())) {
+                byId.put(row.getJobId(), row);
+            }
+        }
+        for (PlaceOrderModels.BatchStatus job : jobs.values()) {
+            byId.put(job.getJobId(), PlaceOrderEvidenceStore.summarize(job));
+        }
+        for (PlaceOrderModels.JobSummary row : new ArrayList<>(byId.values())) {
+            if (liveStatus(row.getStatus()) && !jobs.containsKey(row.getJobId())) {
+                evidenceStore.load(row.getJobId()).ifPresent(stale -> {
+                    PlaceOrderModels.BatchStatus closed = abandon(stale, "interrupted",
+                            "This run is no longer active. Use Rerun to place again.");
+                    byId.put(closed.getJobId(), PlaceOrderEvidenceStore.summarize(closed));
+                });
+            }
+        }
+        List<PlaceOrderModels.JobSummary> rows = new ArrayList<>(byId.values());
+        rows.sort((left, right) -> String.valueOf(right.getStartedAt()).compareTo(String.valueOf(left.getStartedAt())));
+        return rows;
+    }
+
     public PlaceOrderModels.BatchStatus get(String jobId) {
         PlaceOrderModels.BatchStatus job = jobs.get(jobId);
-        if (job == null) {
-            throw new CommerceException("Place-order job not found: " + jobId);
+        if (job != null) {
+            return snapshot(job);
         }
-        return snapshot(job);
+        PlaceOrderModels.BatchStatus archived = evidenceStore.load(jobId)
+                .orElseThrow(() -> new CommerceException("Place-order job not found: " + jobId));
+        if (liveStatus(archived.getStatus())) {
+            return abandon(archived, "interrupted", "This run is no longer active. Use Rerun to place again.");
+        }
+        return archived;
     }
 
     public PlaceOrderModels.BatchStatus cancel(String jobId) {
         PlaceOrderModels.BatchStatus job = jobs.get(jobId);
-        if (job == null) {
-            throw new CommerceException("Place-order job not found: " + jobId);
+        if (job != null) {
+            job.getCancelled().set(true);
+            job.setStatus("cancelling");
+            job.setMessage("Stop requested — closing Playwright and skipping queued orders.");
+            markOpenSessions(job, "cancelled", "Stopped");
+            playwright.abort(jobId);
+            evidenceStore.write(job);
+            return snapshot(job);
         }
-        job.getCancelled().set(true);
-        job.setMessage("Cancel requested — finishing current step.");
-        return snapshot(job);
+        PlaceOrderModels.BatchStatus archived = evidenceStore.load(jobId)
+                .orElseThrow(() -> new CommerceException("Place-order job not found: " + jobId));
+        return abandon(archived, "cancelled", "Stopped.");
+    }
+
+    public PlaceOrderModels.BatchStatus rerun(String jobId) {
+        PlaceOrderModels.BatchRequest recipe = evidenceStore.loadRecipe(jobId)
+                .or(() -> evidenceStore.load(jobId).map(PlaceOrderModels.BatchStatus::getRecipe).filter(PlaceOrderRecipe::canRerun))
+                .orElseThrow(() -> new CommerceException(
+                        "This run has no saved recipe to rerun. Place once more from the form; later history rows can rerun."));
+        return start(recipe);
+    }
+
+    public Map<String, Object> delete(String jobId) {
+        PlaceOrderModels.BatchStatus live = jobs.get(jobId);
+        if (live != null && liveStatus(live.getStatus())) {
+            cancel(jobId);
+        }
+        jobs.remove(jobId);
+        evidenceStore.delete(jobId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "ok");
+        result.put("jobId", jobId == null ? "" : jobId);
+        return result;
+    }
+
+    public Map<String, Object> clearHistory() {
+        List<String> ids = new ArrayList<>(jobs.keySet());
+        for (String jobId : ids) {
+            PlaceOrderModels.BatchStatus live = jobs.get(jobId);
+            if (live != null && liveStatus(live.getStatus())) {
+                cancel(jobId);
+            }
+            jobs.remove(jobId);
+            evidenceStore.delete(jobId);
+        }
+        int removed = evidenceStore.clear();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "ok");
+        result.put("removed", Math.max(removed, ids.size()));
+        return result;
     }
 
     private void runJob(PlaceOrderModels.BatchStatus job, PlaceOrderModels.BatchRequest request) {
@@ -100,9 +174,10 @@ public class PlaceOrderBatchService {
         for (Work item : work) {
             groups.computeIfAbsent(userKey(request, item.spec), key -> new ArrayList<>()).add(item);
         }
-        int workerCount = Math.min(MAX_WORKERS, Math.max(1, groups.size()));
+        int workerCount = Math.min(MAX_PARALLEL_USERS, Math.max(1, groups.size()));
         job.setWorkerCount(workerCount);
-        job.setMessage(workerCount + " parallel Playwright session(s). Same customer stays serial.");
+        job.setMessage(workerCount + " parallel Playwright session(s) (cap " + MAX_PARALLEL_USERS
+                + "). Same customer stays serial with no copy limit.");
         Semaphore slots = new Semaphore(workerCount);
         CountDownLatch done = new CountDownLatch(groups.size());
         int workerId = 0;
@@ -146,6 +221,7 @@ public class PlaceOrderBatchService {
             }
             PlaceOrderModels.SessionStatus loginSession = sessionOf(job, items.get(0));
             loginSession.setWorkerId("W" + workerId);
+            loginSession.setEmail(creds.getEmail());
             OccTraffic.bind(call -> recordCall(job, loginSession, call));
             if (StringUtils.hasText(creds.getAccessToken())) {
                 phase(job, loginSession, "ciam", "Using pasted OCC user token for " + creds.getEmail());
@@ -158,6 +234,8 @@ public class PlaceOrderBatchService {
                 userId = String.valueOf(session.get("userId"));
                 email = String.valueOf(session.getOrDefault("email", creds.getEmail()));
                 phase(job, loginSession, "ciam", "Token session " + email);
+                loginSession.setEmail(email);
+                evidenceStore.write(job);
             } else if (StringUtils.hasText(creds.getPassword())) {
                 phase(job, loginSession, "ciam", "Playwright CIAM login for " + creds.getEmail());
                 String loginUrl = commerceProperties.require(request.getEnv()).getCiamLoginUrl();
@@ -174,6 +252,8 @@ public class PlaceOrderBatchService {
                 userId = String.valueOf(session.get("userId"));
                 email = String.valueOf(session.getOrDefault("email", creds.getEmail()));
                 phase(job, loginSession, "ciam", "Logged in as " + email);
+                loginSession.setEmail(email);
+                evidenceStore.write(job);
             } else {
                 throw new CommerceException("CIAM email+password or a pasted OCC user token is required to place.");
             }
@@ -182,18 +262,26 @@ public class PlaceOrderBatchService {
                     PlaceOrderModels.SessionStatus session = sessionOf(job, item);
                     session.setStatus("cancelled");
                     session.setPhase("cancelled");
+                    session.setDetail("Stopped");
                     continue;
                 }
                 runOne(job, request, browser, item, token, userId, email, workerId);
             }
         } catch (Exception ex) {
             log.warn("Place-order worker {} failed: {}", workerId, ex.getMessage());
+            boolean stopped = job.getCancelled().get();
             for (Work item : items) {
                 PlaceOrderModels.SessionStatus session = sessionOf(job, item);
-                if ("ok".equals(session.getStatus()) || "failed".equals(session.getStatus())) {
+                if ("ok".equals(session.getStatus()) || "failed".equals(session.getStatus()) || "cancelled".equals(session.getStatus())) {
                     continue;
                 }
-                fail(job, session, ex.getMessage());
+                if (stopped) {
+                    session.setStatus("cancelled");
+                    session.setPhase("cancelled");
+                    session.setDetail("Stopped");
+                } else {
+                    fail(job, session, ex.getMessage());
+                }
             }
         } finally {
             OccTraffic.unbind();
@@ -211,6 +299,12 @@ public class PlaceOrderBatchService {
         session.setEmail(email);
         session.setUserKey(userKey(request, item.spec));
         OccTraffic.bind(call -> recordCall(job, session, call));
+        if (job.getCancelled().get()) {
+            session.setStatus("cancelled");
+            session.setPhase("cancelled");
+            session.setDetail("Stopped");
+            return;
+        }
         try {
             phase(job, session, "cart", "Create cart");
             CommerceRequest occ = base(request, token, userId, null);
@@ -302,7 +396,13 @@ public class PlaceOrderBatchService {
             job.getScreenshots().addAll(session.getScreenshots());
             evidenceStore.write(job);
         } catch (Exception ex) {
-            fail(job, session, ex.getMessage());
+            if (job.getCancelled().get()) {
+                session.setStatus("cancelled");
+                session.setPhase("cancelled");
+                session.setDetail("Stopped");
+            } else {
+                fail(job, session, ex.getMessage());
+            }
             evidenceStore.write(job);
         } finally {
             OccTraffic.bind(call -> recordCall(job, null, call));
@@ -315,7 +415,7 @@ public class PlaceOrderBatchService {
         try {
             prepareAndHosted(job, request, browser, occ, session, paymentType);
         } catch (Exception first) {
-            if (paymentAlreadyTaken(first) || browserClosed(first)
+            if (job.getCancelled().get() || paymentAlreadyTaken(first) || browserClosed(first)
                     || !StringUtils.hasText(fallback) || fallback.equalsIgnoreCase(paymentType)) {
                 throw first instanceof RuntimeException runtime ? runtime : new CommerceException(first.getMessage());
             }
@@ -744,10 +844,6 @@ public class PlaceOrderBatchService {
         if (!StringUtils.hasText(request.getToken())) {
             throw new CommerceException("OCC guest token could not be minted — check env");
         }
-        if (request.getOrders().size() > MAX_ORDERS) {
-            throw new CommerceException("Max " + MAX_ORDERS + " order blocks");
-        }
-        int total = 0;
         for (PlaceOrderModels.OrderSpec order : request.getOrders()) {
             if (order.getConsignments() == null || order.getConsignments().isEmpty()) {
                 throw new CommerceException("Each order needs at least one consignment");
@@ -755,8 +851,6 @@ public class PlaceOrderBatchService {
             if (!hasPlaceCredentials(order) && credentials(request, List.of(new Work(0, order))) == null) {
                 throw new CommerceException("Each order needs CIAM email plus password, or a pasted OCC user token");
             }
-            int copies = Math.min(MAX_COPIES, Math.max(1, order.getCopies()));
-            total += copies;
             boolean traveller = false;
             boolean nonTraveller = false;
             for (PlaceOrderModels.ConsignmentSpec consignment : order.getConsignments()) {
@@ -777,16 +871,17 @@ public class PlaceOrderBatchService {
                 throw new CommerceException("One order cannot mix traveller and non-traveller products");
             }
         }
-        if (total > 30) {
-            throw new CommerceException("Cap is 30 placed orders per run");
-        }
+    }
+
+    private static int copiesOf(PlaceOrderModels.OrderSpec spec) {
+        return spec == null ? 1 : Math.max(1, spec.getCopies());
     }
 
     private List<Work> expand(PlaceOrderModels.BatchRequest request) {
         List<Work> work = new ArrayList<>();
         int index = 1;
         for (PlaceOrderModels.OrderSpec spec : request.getOrders()) {
-            int copies = Math.min(MAX_COPIES, Math.max(1, spec.getCopies()));
+            int copies = copiesOf(spec);
             for (int i = 0; i < copies; i++) {
                 work.add(new Work(index++, spec));
             }
@@ -799,7 +894,7 @@ public class PlaceOrderBatchService {
         int consignments = 0;
         int products = 0;
         for (PlaceOrderModels.OrderSpec spec : request.getOrders()) {
-            int copies = Math.min(MAX_COPIES, Math.max(1, spec.getCopies()));
+            int copies = copiesOf(spec);
             orders += copies;
             int cons = spec.getConsignments() == null ? 0 : spec.getConsignments().size();
             consignments += cons * copies;
@@ -887,6 +982,33 @@ public class PlaceOrderBatchService {
 
     private PlaceOrderModels.BatchStatus snapshot(PlaceOrderModels.BatchStatus job) {
         return job;
+    }
+
+    private static boolean liveStatus(String status) {
+        return "running".equalsIgnoreCase(status) || "queued".equalsIgnoreCase(status) || "cancelling".equalsIgnoreCase(status);
+    }
+
+    private PlaceOrderModels.BatchStatus abandon(PlaceOrderModels.BatchStatus job, String status, String message) {
+        job.setStatus(status);
+        job.setFinishedAt(Instant.now().toString());
+        job.setMessage(message);
+        markOpenSessions(job, "cancelled", message);
+        evidenceStore.write(job);
+        return job;
+    }
+
+    private void markOpenSessions(PlaceOrderModels.BatchStatus job, String status, String detail) {
+        if (job.getSessions() == null) {
+            return;
+        }
+        for (PlaceOrderModels.SessionStatus session : job.getSessions()) {
+            if ("ok".equals(session.getStatus()) || "failed".equals(session.getStatus()) || "cancelled".equals(session.getStatus())) {
+                continue;
+            }
+            session.setStatus(status);
+            session.setPhase(status);
+            session.setDetail(detail);
+        }
     }
 
     private static boolean skyTraxApplied(JsonNode cart) {

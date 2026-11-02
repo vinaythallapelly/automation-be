@@ -24,13 +24,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.regex.Matcher;
 
 @Slf4j
 @Service
@@ -38,7 +36,9 @@ public class TrexUtilitiesService {
 
     public static final String TARGET_DEV = "dev";
     public static final String TARGET_UAT = "uat";
-    public static final String INITIATE_REFUND_ID = "initiate-refund";
+    public static final String INITIATE_REFUND_ID = "InitiateRefundAPI";
+    private static final String LEGACY_REFUND_ID = "initiate-refund";
+    private static final String HYBRIS_CATALOG = "trex/hybris-integration-apis.json";
     public static final String INITIATE_REFUND_QUERY =
             "{\"query\": \"mutation MyMutation { ecsIntegrationsCreateRefund(body: %s) { code data { refunds { id amount quantity shippingAmount orderLineId reasonCode currencyIsoCode } } message }}\"}";
     public static final String INITIATE_REFUND_BODY = """
@@ -187,30 +187,46 @@ public class TrexUtilitiesService {
 
     public TrexGraphqlResponse execute(TrexGraphqlRequest request) {
         TrexGraphqlRequest safe = request == null ? new TrexGraphqlRequest() : request;
+        String target = normalizeTarget(safe.getTrexTarget(), safe.getEnv());
         if (!StringUtils.hasText(safe.getApiKey())) {
-            throw new IllegalArgumentException("x-api-key is required. Load it from HAC first.");
+            TrexKeyRequest keyRequest = new TrexKeyRequest();
+            keyRequest.setTrexTarget(target);
+            keyRequest.setEnv(safe.getEnv());
+            keyRequest.setHacUrl(safe.getHacUrl());
+            keyRequest.setHeadless(safe.isHeadless());
+            TrexKeyResponse loaded = loadApiKey(keyRequest);
+            if (!loaded.isOk() || !StringUtils.hasText(loaded.getApiKey())) {
+                throw new IllegalArgumentException(StringUtils.hasText(loaded.getError())
+                        ? loaded.getError()
+                        : "x-api-key is required. Load it from HAC first.");
+            }
+            safe.setApiKey(loaded.getApiKey());
         }
-        String target = normalizeTarget(safe.getTrexTarget(), null);
         String url = graphqlUrl(target);
-        String httpBody = buildHttpBody(safe.getQuery(), safe.getBody());
+        String parameterJson = parameterJson(safe);
+        String httpBody = prettyJson(buildHttpBody(safe.getQuery(), parameterJson));
+        String apiKey = safe.getApiKey().trim();
+        Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        headers.put("Accept", "application/json");
+        headers.put("x-api-key", apiKey);
         HttpProxyRequest proxy = new HttpProxyRequest();
         proxy.setUrl(url);
         proxy.setMethod("POST");
-        proxy.setHeaders(Map.of(
-                "x-api-key", safe.getApiKey().trim(),
-                "Content-Type", "application/json",
-                "Accept", "application/json"
-        ));
+        proxy.setHeaders(headers);
         proxy.setBody(httpBody);
         HttpProxyResponse response = httpProxyService.execute(proxy);
         boolean ok = response.getError() == null && response.getStatus() >= 200 && response.getStatus() < 300;
         return TrexGraphqlResponse.builder()
                 .ok(ok && !graphqlFailed(response.getBody()))
                 .trexTarget(target)
+                .method("POST")
                 .url(url)
                 .status(response.getStatus())
+                .requestHeaders(headers)
                 .requestBody(httpBody)
-                .responseBody(response.getBody())
+                .curl(TrexCurl.post(url, apiKey, httpBody))
+                .responseBody(prettyJson(response.getBody()))
                 .error(response.getError())
                 .build();
     }
@@ -279,8 +295,9 @@ public class TrexUtilitiesService {
         }
         lock.lock();
         try {
-            if (INITIATE_REFUND_ID.equals(id.trim())) {
-                throw new IllegalArgumentException("Cannot delete the built-in Initiate refund API.");
+            TrexApiOperation existing = indexOf(id.trim()) >= 0 ? catalog.getOperations().get(indexOf(id.trim())) : null;
+            if (existing != null && existing.isBuiltIn()) {
+                throw new IllegalArgumentException("Cannot delete a built-in TREX API.");
             }
             boolean removed = catalog.getOperations().removeIf(op -> id.equals(op.getId()) && !op.isBuiltIn());
             if (!removed) {
@@ -311,48 +328,28 @@ public class TrexUtilitiesService {
     }
 
     String buildHttpBody(String query, String body) {
-        if (!StringUtils.hasText(query)) {
-            throw new IllegalArgumentException("query is required.");
-        }
-        String template = query.trim();
-        if (template.contains("%s")) {
-            Object payload = parseBody(body);
-            String encoded = appsyncBodyData(payload);
-            template = template.replaceFirst("%s", Matcher.quoteReplacement(encoded));
-        }
-        if (template.startsWith("{")) {
-            return template;
-        }
-        try {
-            Map<String, String> wrap = new LinkedHashMap<>();
-            wrap.put("query", template);
-            return mapper.writeValueAsString(wrap);
-        } catch (IOException exception) {
-            throw new IllegalArgumentException("Could not wrap GraphQL query: " + exception.getMessage());
-        }
+        return TrexQueryBinder.bind(mapper, query, body);
     }
 
-    Object parseBody(String body) {
-        if (!StringUtils.hasText(body)) {
-            throw new IllegalArgumentException("body JSON is required when the query contains %s.");
-        }
-        try {
-            return mapper.readValue(body.trim(), Object.class);
-        } catch (IOException exception) {
-            throw new IllegalArgumentException("body must be JSON: " + exception.getMessage());
-        }
-    }
-
-    String appsyncBodyData(Object object) {
-        try {
-            ObjectMapper om = new ObjectMapper();
-            String objectData = om.writeValueAsString(om.writeValueAsString(om.writeValueAsString(object)));
-            if (object instanceof String) {
-                return objectData.substring(3, objectData.length() - 3);
+    String parameterJson(TrexGraphqlRequest request) {
+        if (request.getParameters() != null && !request.getParameters().isEmpty()) {
+            try {
+                return mapper.writeValueAsString(request.getParameters());
+            } catch (Exception exception) {
+                throw new IllegalArgumentException("parameters must be JSON-serializable: " + exception.getMessage());
             }
-            return objectData.substring(1, objectData.length() - 1);
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("Could not encode TREX body: " + exception.getMessage());
+        }
+        return request.getBody();
+    }
+
+    private String prettyJson(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return raw;
+        }
+        try {
+            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapper.readTree(raw));
+        } catch (Exception ignored) {
+            return raw;
         }
     }
 
@@ -451,12 +448,43 @@ public class TrexUtilitiesService {
     }
 
     private void ensureBuiltInUnlocked() {
-        if (indexOf(INITIATE_REFUND_ID) >= 0) {
-            catalog.getOperations().get(indexOf(INITIATE_REFUND_ID)).setBuiltIn(true);
-            return;
+        int legacy = indexOf(LEGACY_REFUND_ID);
+        if (legacy >= 0 && indexOf(INITIATE_REFUND_ID) < 0) {
+            catalog.getOperations().get(legacy).setId(INITIATE_REFUND_ID);
         }
-        catalog.getOperations().add(0, builtInRefund());
+        for (TrexApiOperation builtin : loadHybrisCatalog()) {
+            int index = indexOf(builtin.getId());
+            if (index < 0) {
+                catalog.getOperations().add(copy(builtin));
+                continue;
+            }
+            TrexApiOperation existing = catalog.getOperations().get(index);
+            existing.setBuiltIn(true);
+            existing.setName(builtin.getName());
+            existing.setQuery(builtin.getQuery());
+            existing.setDescription(builtin.getDescription());
+            if (!StringUtils.hasText(existing.getBody())) {
+                existing.setBody(builtin.getBody());
+            }
+        }
+        if (indexOf(INITIATE_REFUND_ID) < 0) {
+            catalog.getOperations().add(0, builtInRefund());
+        }
         saveUnlocked();
+    }
+
+    private List<TrexApiOperation> loadHybrisCatalog() {
+        ClassPathResource resource = new ClassPathResource(HYBRIS_CATALOG);
+        if (!resource.exists()) {
+            return List.of(builtInRefund());
+        }
+        try (InputStream input = resource.getInputStream()) {
+            TrexSavedApisFile loaded = mapper.readValue(input, TrexSavedApisFile.class);
+            return loaded.getOperations() == null ? List.of(builtInRefund()) : loaded.getOperations();
+        } catch (Exception exception) {
+            log.warn("Could not load {}: {}", HYBRIS_CATALOG, exception.getMessage());
+            return List.of(builtInRefund());
+        }
     }
 
     private TrexApiOperation builtInRefund() {
@@ -465,7 +493,7 @@ public class TrexUtilitiesService {
         operation.setName("Initiate refund");
         operation.setQuery(INITIATE_REFUND_QUERY);
         operation.setBody(INITIATE_REFUND_BODY);
-        operation.setDescription("Hybris InitiateRefundAPI. orderLineId must be the TREX line id (…-A-1).");
+        operation.setDescription("Hybris InitiateRefundAPI. Direct TREX GraphQL; HAC is only used for x-api-key.");
         operation.setBuiltIn(true);
         return operation;
     }
@@ -515,6 +543,7 @@ public class TrexUtilitiesService {
                 .body(operation.getBody())
                 .description(operation.getDescription())
                 .builtIn(operation.isBuiltIn())
+                .parameters(TrexQueryBinder.describe(operation.getQuery()))
                 .build();
     }
 

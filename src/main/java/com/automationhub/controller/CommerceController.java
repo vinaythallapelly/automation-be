@@ -95,6 +95,26 @@ public class CommerceController {
         return json(commerceOpsService.removeEntry(request));
     }
 
+    @PostMapping("/carts/entries/check")
+    public Object checkCartEntries(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.checkCartEntries(request));
+    }
+
+    @PostMapping("/carts/entries/uncheck")
+    public Object uncheckCartEntries(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.uncheckCartEntries(request));
+    }
+
+    @PostMapping("/carts/entries/wishlist/remove")
+    public Object removeWishlistEntries(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.removeWishlistEntries(request));
+    }
+
+    @PostMapping("/carts/entries/wishlist/qty")
+    public Object updateWishlistQty(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.updateWishlistQty(request));
+    }
+
     @PostMapping("/carts/vouchers")
     public Object voucher(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.applyVoucher(request));
@@ -239,6 +259,111 @@ public class CommerceController {
     @PostMapping("/orders/middleware/createmirakl")
     public Object createMiraklOrder(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.createMiraklOrder(request));
+    }
+
+    @PostMapping("/weshop/enable")
+    public Object shopTogetherEnable(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherEnable(request));
+    }
+
+    @PostMapping("/weshop/has")
+    public Object shopTogetherHasList(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherHasList(request));
+    }
+
+    @PostMapping("/weshop/homepage")
+    public Object shopTogetherHomepage(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherHomepage(request));
+    }
+
+    @PostMapping("/weshop/create")
+    public Object createShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.createShopTogether(request));
+    }
+
+    @PostMapping("/weshop/edit")
+    public Object shopTogetherEdit(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherEdit(request));
+    }
+
+    @PostMapping("/weshop/pre-landing")
+    public Object shopTogetherPreLanding(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherPreLanding(request));
+    }
+
+    @PostMapping("/weshop/update")
+    public Object updateShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.updateShopTogether(request));
+    }
+
+    @PostMapping("/weshop/delete")
+    public Object deleteShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.deleteShopTogether(request));
+    }
+
+    @PostMapping("/weshop/join")
+    public Object joinShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.joinShopTogether(request));
+    }
+
+    @PostMapping("/weshop/leave")
+    public Object leaveShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.leaveShopTogether(request));
+    }
+
+    @PostMapping("/weshop/buyers/remove")
+    public Object removeShopTogetherBuyers(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.removeShopTogetherBuyers(request));
+    }
+
+    @PostMapping("/weshop/cart")
+    public Object shopTogetherCart(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherCart(request));
+    }
+
+    @PostMapping("/weshop/count")
+    public Object shopTogetherCount(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shopTogetherCount(request));
+    }
+
+    @PostMapping("/weshop/entries")
+    public Object addShopTogetherEntry(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.addShopTogetherEntry(request));
+    }
+
+    @PostMapping("/weshop/entries/remove")
+    public Object removeShopTogetherEntry(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.removeShopTogetherEntry(request));
+    }
+
+    @PostMapping("/weshop/entries/qty")
+    public Object updateShopTogetherEntry(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.updateShopTogetherEntry(request));
+    }
+
+    @PostMapping("/weshop/check")
+    public Object checkShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.checkShopTogether(request));
+    }
+
+    @PostMapping("/weshop/uncheck")
+    public Object uncheckShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.uncheckShopTogether(request));
+    }
+
+    @PostMapping("/weshop/lock")
+    public Object lockShopTogether(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.lockShopTogether(request));
+    }
+
+    @PostMapping("/weshop/oos/remove")
+    public Object removeShopTogetherOos(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.removeShopTogetherOos(request));
+    }
+
+    @PostMapping("/weshop/final-price")
+    public Object shareShopTogetherFinalPrice(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.shareShopTogetherFinalPrice(request));
     }
 
     @ExceptionHandler({CommerceException.class, RestClientException.class})

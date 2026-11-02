@@ -3,6 +3,7 @@ package com.automationhub.dto;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -46,6 +47,8 @@ public class CommerceRequest {
     private Map<String, Object> collection;
     private String checkoutType;
     private String pwpCode;
+    private Boolean oddEntry;
+    private List<Map<String, Object>> selectedEntries;
     private String invoiceId;
     private String firstName;
     private String lastName;
@@ -57,4 +60,13 @@ public class CommerceRequest {
     private String titleCode;
     private String fields;
     private String channel;
+    private String referenceGuid;
+    /** ShopTogether list id (ST… / WSO…), not the CIAM auth code. */
+    private String listCode;
+    private String weShopCartCode;
+    private String offerCode;
+    private String buyers;
+    /** {@code shopper} (staff host) or {@code buyer} (friends & family). */
+    private String shopTogetherRole;
+    private Boolean campaign;
 }

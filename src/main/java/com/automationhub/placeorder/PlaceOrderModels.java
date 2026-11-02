@@ -96,6 +96,26 @@ public final class PlaceOrderModels {
 
     @Getter
     @Setter
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class JobSummary {
+        private String jobId;
+        private String status;
+        private String env;
+        private int orderCount;
+        private int workerCount;
+        private int completed;
+        private int failed;
+        private String startedAt;
+        private String finishedAt;
+        private String message;
+        private List<String> emails = new ArrayList<>();
+        private List<String> orderCodes = new ArrayList<>();
+        private boolean canRerun;
+    }
+
+    @Getter
+    @Setter
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class BatchStatus {
         private String jobId;
         private String status = "queued";
@@ -112,6 +132,7 @@ public final class PlaceOrderModels {
         private String finishedAt;
         private String evidencePath;
         private String message;
+        private BatchRequest recipe;
         private final List<SessionStatus> sessions = new CopyOnWriteArrayList<>();
         private final List<Map<String, Object>> evidence = new CopyOnWriteArrayList<>();
         private final List<String> screenshots = new CopyOnWriteArrayList<>();
@@ -121,6 +142,7 @@ public final class PlaceOrderModels {
 
     @Getter
     @Setter
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class SessionStatus {
         private int index;
         private String orderId;

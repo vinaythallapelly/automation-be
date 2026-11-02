@@ -1,0 +1,213 @@
+{
+  "version": 2,
+  "operations": [
+    {
+      "id": "ListDocsByOrderIdAPI",
+      "name": "List documents by order id",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetDocuments(queryStringParameters: \\\"{\\\\\\\"orderIds\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data { documentId orderId fileName uploadDate typeCode file } message }}\"}",
+      "body": "{\"orderIds\":\"\"}",
+      "description": "Direct TREX GraphQL. HAC is only used for x-api-key.",
+      "builtIn": true
+    },
+    {
+      "id": "DeleteDocByIdAPI",
+      "name": "Delete document by id",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsDeleteDocument(queryStringParameters: \\\"{\\\\\\\"orderId\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"documentId\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data message }}\"}",
+      "body": "{\"orderId\":\"\",\"documentId\":\"\"}",
+      "description": "Hybris DeleteDocByIdAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "InitiateRefundAPI",
+      "name": "Initiate refund",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsCreateRefund(body: %s) { code data { refunds { id amount quantity shippingAmount orderLineId reasonCode currencyIsoCode } } message }}\"}",
+      "body": "{\n  \"refunds\": [\n    {\n      \"orderLineId\": \"\",\n      \"amount\": 0,\n      \"quantity\": 1,\n      \"shippingAmount\": 0,\n      \"reasonCode\": \"34\",\n      \"currencyIsoCode\": \"SGD\"\n    }\n  ]\n}",
+      "description": "Hybris InitiateRefundAPI. orderLineId must be the TREX line id (\u2026-A-1).",
+      "builtIn": true
+    },
+    {
+      "id": "InitiateCancelAPI",
+      "name": "Initiate cancel",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsCreateCancellation(body: %s) { code data { cancellations { id amount quantity shippingAmount orderLineId reasonCode currencyIsoCode } } message }}\"}",
+      "body": "{\n  \"cancellations\": [\n    {\n      \"orderLineId\": \"\",\n      \"amount\": 0,\n      \"quantity\": 1,\n      \"shippingAmount\": 0,\n      \"reasonCode\": \"34\",\n      \"currencyIsoCode\": \"SGD\"\n    }\n  ]\n}",
+      "description": "Hybris InitiateCancelAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexValidateOffersAPI",
+      "name": "Validate offers",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsValidateOffers(queryStringParameters: \\\"{\\\\\\\"offerIds\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data message }}\"}",
+      "body": "{\"offerIds\":\"\"}",
+      "description": "Hybris TrexValidateOffersAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "ConfirmOrderRefund",
+      "name": "Confirm order refund",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsRefundConfirm(body: %s) { code data message }}\"}",
+      "body": "{\"refundId\":\"\"}",
+      "description": "Hybris ConfirmOrderRefund.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Update_Order_Status",
+      "name": "Update order status",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsOrderIdStatus(pathParameters: %s) { code message }}\"}",
+      "body": "{\"orderId\":\"\",\"status\":\"\"}",
+      "description": "Hybris Trex_Update_Order_Status.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Update_Order_Document",
+      "name": "Update order document",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsDocument(body: %s){ code message }}\"}",
+      "body": "{}",
+      "description": "Hybris Trex_Update_Order_Document.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Order_tracking_Info",
+      "name": "Update tracking info",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsUpdateTrackingInfo(body: %s) { code message }}\"}",
+      "body": "{}",
+      "description": "Hybris Trex_Order_tracking_Info.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Accept_Payment",
+      "name": "Accept payment",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsAcceptPayment(body: %s) { code message }}\"}",
+      "body": "{}",
+      "description": "Hybris Trex_Accept_Payment.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Accept_Order",
+      "name": "Accept order",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsAcceptOrder(body: %s) { code message }}\"}",
+      "body": "{}",
+      "description": "Hybris Trex_Accept_Order.",
+      "builtIn": true
+    },
+    {
+      "id": "trexProductSynchroAPI",
+      "name": "Product sync SAP flag",
+      "query": "{\"query\": \"mutation MyMutation { ecsUpdateSyncSAP(body: \\\"{\\\\\\\"name\\\\\\\":\\\\\\\"productMPSync\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data message }}\"}",
+      "body": "{\"value\":\"true\"}",
+      "description": "Hybris trexProductSynchroAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "getAllCatalogDataAPI",
+      "name": "Get all catalog data",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsCategoryCodes(queryStringParameters: \\\"{}\\\") { code data { categoryCodes attributeCodes { code hierarchyCode } valueCodes { valueCode itemsCode } } message }}\"}",
+      "body": "",
+      "description": "Hybris getAllCatalogDataAPI. No %s.",
+      "builtIn": true
+    },
+    {
+      "id": "exportReportApi",
+      "name": "Export error report",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetErrorReport(queryStringParameters: \\\"{\\\\\\\"reportType\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"reportId\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data message }}\"}",
+      "body": "{\"reportType\":\"\",\"reportId\":\"\"}",
+      "description": "Hybris exportReportApi.",
+      "builtIn": true
+    },
+    {
+      "id": "exportStatusApi",
+      "name": "Export report status",
+      "query": "{\"query\": \"query MyQuery { ecsGetReportModel(body: \\\"{\\\\\\\"name\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code data { ... on CatalogReport { reportUUID trexReportName attributeCSV attributeErrorReportUrl attributeImportStatus categoryCSV categoryErrorReportUrl categoryImportStatus creationDate failedReport hasErrorReport lastModifiedDate valueCSV valueErrorReportUrl valueImportStatus } ... on ProductReport { reportUUID trexReportName creationDate errorRecords errorReport lastModifiedDate processedRecords reportStatus totalRecords updateData } } message }}\"}",
+      "body": "{\"name\":\"\",\"value\":\"\"}",
+      "description": "Hybris exportStatusApi.",
+      "builtIn": true
+    },
+    {
+      "id": "DownloadProductFileAPI",
+      "name": "Download product file",
+      "query": "{\"query\": \"query MyQuery { ecsProductExport(body: \\\"{\\\\\\\"updatedSince\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"merchantIds\\\\\\\":[%s]}\\\") { code data message }}\"}",
+      "body": "{\"updatedSince\":\"2020-01-01T00:00:00\",\"merchantIds\":\"\"}",
+      "description": "Hybris DownloadProductFileAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexOffersImportAPI",
+      "name": "Offers import / export",
+      "query": "{\"query\": \"query MyQuery { ecsOfferExport(body: \\\"{\\\\\\\"updatedSince\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"merchantIds\\\\\\\":[%s]}\\\") { code data message }}\"}",
+      "body": "{\"updatedSince\":\"2020-01-01T00:00:00\",\"merchantIds\":\"\"}",
+      "description": "Hybris TrexOffersImportAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "sendAllCatalogCsvAPI",
+      "name": "Send all catalog CSV",
+      "query": "{\"query\": \"mutation MyMutation { ecsChabMigration(%s) { code data message }}\"}",
+      "body": "{}",
+      "description": "Hybris sendAllCatalogCsvAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexECSKUOffersUpdateAPI",
+      "name": "EC SKU offers update",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsSaveEcSku(body: %s) { code message data }}\"}",
+      "body": "{}",
+      "description": "Hybris TrexECSKUOffersUpdateAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexECSKUOffersExportReportAPI",
+      "name": "EC SKU error file",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetEcSkuErrorFile(queryStringParameters: \\\"{\\\\\\\"importId\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code message data }}\"}",
+      "body": "{\"importId\":\"\"}",
+      "description": "Hybris TrexECSKUOffersExportReportAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexECSKUOffersExportResultAPI",
+      "name": "EC SKU import result",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetEcSku(queryStringParameters: \\\"{\\\\\\\"importId\\\\\\\":\\\\\\\"%s\\\\\\\"}\\\") { code message data { importId dateCreated errorReport merchantId uploadedS3Url linesInError linesInPending linesInSuccess linesRead offerDeleted offerInserted offerUpdated lastModifiedDate status } }}\"}",
+      "body": "{\"importId\":\"\"}",
+      "description": "Hybris TrexECSKUOffersExportResultAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "OCR_VERIFICATION_API",
+      "name": "OCR boarding pass",
+      "query": "{\"query\": \"mutation MyMutation { ecsSubmitBoardingPass(body: %s) { code message data }}\"}",
+      "body": "{}",
+      "description": "Hybris OCR_VERIFICATION_API.",
+      "builtIn": true
+    },
+    {
+      "id": "MerchantAPI",
+      "name": "Merchant / shop export",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsShopExport(body: \\\"{\\\\\\\"updatedSince\\\\\\\":\\\\\\\"%s\\\\\\\",\\\\\\\"page\\\\\\\":%s,\\\\\\\"pageSize\\\\\\\":%s,\\\\\\\"merchantIds\\\\\\\":[%s]}\\\") { page pageSize total code data { appRefNum approvalCount approvalDelay approvalRate bankAccOwnerName bankAccountNumber bankAdditionalAddress bankApproved bankCode bankDetailsAttachment bankName banner beneficiaryBankSwiftBIC branchCode channels closedFrom closedTo companyName contactInformation { country department email firstname fax lastname line1 phone1 phone2 postalcode title town url } currency customerId dropshipType dutyFreeTenant email evaluationCount financeEmail foreignBankAccount freeShipping frontendDisplayName fulfilmentModes fullfillmtAddr ghr grade gstRegistered gstRegistrationNumber hasShippingFeesToCAG id identificationNumber immunityDate internalId jewelTenant liquidMID lmsTenantNo logo merchantLeadTime name nonOperatingEndDay nonOperatingEndTime nonOperatingHoursEnable nonOperatingStartDay nonOperatingStartTime oddEligible offersCount oprContactNum opsNewEmailList orderNewMailingList ordersCount paidBalance payableBalance paymentBlocked paymentCurrency pendingBalance phNonOperatingHoursEnable pickupAddress { country department email fax firstname lastname line1 line2 phone2 postalcode title town url } pickupSlotEndTime pickupSlotStartTime premium premiumState productNewMailingList professional registrationDate reportName returnPolicy shipmentType shippingCountry shopLogoMedia state subMid2c2p suspendDate suspendReason taNumber tenancyEndDate tenancyStartDate trexSuspended vatNumber paynowProxyUenNumber paynowSuffix disbursementMethod lmsPosFolder } message }}\"}",
+      "body": "{\"updatedSince\":\"2020-01-01T00:00:00\",\"page\":1,\"pageSize\":10,\"merchantIds\":\"\"}",
+      "description": "Hybris MerchantAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "TrexOrdersForIdsAPI",
+      "name": "Orders by order ids",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetOrdersByOrderIds(queryStringParameters: \\\"{\\\\\\\"orderIds\\\\\\\": \\\\\\\"%s\\\\\\\"}\\\") { code data { id commercialId createdDate lastUpdatedDate acceptanceDecisionDate price totalPrice totalCommission fullyRefunded paymentType hasInvoice hasIncident hasCustomerMessage leadtimeToShip shippingDeadline currencyIsoCode contactNo customerEmail customerName customerType departureDateTime isGhr lmsReceiptNumber nationality orderType passportNo promotionDiscountAmount paymentWorkflow paymentDuration customerDebitedDate quoteId transactionDate transactionNumber fulfillment canShopShip orderTaxMode customerDirectlyPaysSeller shopId shopName canEvaluate canCancel evaluationGrade imprintNumber waitingTaxConfirmation commissionable shippingRequired arrivalCustomerCollected numberOfBoxes pickUpDate orderRemarks orderRemarksForReceipt promotionCode discountAmount flightDateTime flightNumber destination terminal plannedDispatchedDateTime deliveryRemTime pickedUpByCourier deliveredByCourier processingSubStore channel { code label } customer { id civility firstname lastname organization email accountingContact { id civility firstname lastname locale email } billingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } deliveryContact { id civility firstname lastname locale email } shippingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } } invoiceDetails { documentDetails { format } paymentTerms { days type } } orderLines { id index quantity priceAdditionalInfo originUnitPrice price shippingPrice totalPrice canRefund lagItem pluCode canOpenIncident taxRecalculationRequired cancellations { id amount shippingAmount commissionAmount commissionTotalAmount reasonCode createdDate quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } history { createdDate lastUpdatedDate debitedDate shippedDate receivedDate } offer { id stateCode sku description price product { sku title description brand category { code label } media { mediaUrl type mimeType } } } productMedias { mediaUrl type mimeType } promotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } refunds { id amount shippingAmount commissionAmount commissionTaxAmount commissionTotalAmount reasonCode createdDate refundState transactionDate transactionNumber quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } shippingTaxes { amount code originUnitAmount } state { state reason { code label } } status { state reason { code label } } taxes { amount code originUnitAmount } } promotions { totalDeducedAmount appliedPromotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } } references { orderReferenceForCustomer orderReferenceForSeller } shipping { price carrier carrierCode trackingNumber trackingUrl pudoId type { code label } zone { code label } } state { state reason { code label } } status { state reason { code label } } } message page pageSize total }}\"}",
+      "body": "{\"orderIds\":\"\"}",
+      "description": "Hybris TrexOrdersForIdsAPI.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Create_Order",
+      "name": "Create order",
+      "query": "{\"query\": \"mutation MyMutation { ecsIntegrationsCreateOrder(body: %s) { code message data { id commercialId createdDate lastUpdatedDate acceptanceDecisionDate price totalPrice totalCommission fullyRefunded paymentType hasInvoice hasIncident hasCustomerMessage leadtimeToShip shippingDeadline currencyIsoCode contactNo customerEmail customerName customerType departureDateTime isGhr lmsReceiptNumber nationality orderType passportNo promotionDiscountAmount paymentWorkflow paymentDuration customerDebitedDate quoteId transactionDate transactionNumber fulfillment canShopShip orderTaxMode customerDirectlyPaysSeller shopId shopName canEvaluate canCancel evaluationGrade imprintNumber waitingTaxConfirmation commissionable channel { code label } customer { id civility firstname lastname organization email accountingContact { id civility firstname lastname locale email } billingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } deliveryContact { id civility firstname lastname locale email } shippingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } } invoiceDetails { documentDetails { format } paymentTerms { days type } } orderLines { id index quantity priceAdditionalInfo originUnitPrice price shippingPrice totalPrice canRefund lagItem pluCode canOpenIncident taxRecalculationRequired cancellations { id amount shippingAmount commissionAmount commissionTotalAmount reasonCode createdDate quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } history { createdDate lastUpdatedDate debitedDate shippedDate receivedDate } offer { id stateCode sku description price product { sku title description brand category { code label } media { mediaUrl type mimeType } } } productMedias { mediaUrl type mimeType } promotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } refunds { id amount shippingAmount commissionAmount commissionTaxAmount commissionTotalAmount reasonCode createdDate refundState transactionDate transactionNumber quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } shippingTaxes { amount code originUnitAmount } state { state reason { code label } } status { state reason { code label } } taxes { amount code originUnitAmount } } promotions { totalDeducedAmount appliedPromotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } } references { orderReferenceForCustomer orderReferenceForSeller } shipping { price carrier carrierCode trackingNumber trackingUrl pudoId type { code label } zone { code label } } state { state reason { code label } } status { state reason { code label } } } }}\"}",
+      "body": "{}",
+      "description": "Hybris Trex_Create_Order.",
+      "builtIn": true
+    },
+    {
+      "id": "Trex_Get_All_Orders",
+      "name": "Get all orders",
+      "query": "{\"query\": \"query MyQuery { ecsIntegrationsGetAllOrders(body: %s) { lastEvaluatedKey pageSize code message data { id commercialId createdDate lastUpdatedDate acceptanceDecisionDate price totalPrice totalCommission fullyRefunded paymentType hasInvoice hasIncident hasCustomerMessage leadtimeToShip shippingDeadline currencyIsoCode contactNo customerEmail customerName customerType departureDateTime isGhr lmsReceiptNumber nationality orderType passportNo promotionDiscountAmount paymentWorkflow paymentDuration customerDebitedDate quoteId transactionDate transactionNumber fulfillment canShopShip orderTaxMode customerDirectlyPaysSeller shopId shopName canEvaluate canCancel evaluationGrade imprintNumber waitingTaxConfirmation commissionable shippingRequired arrivalCustomerCollected numberOfBoxes pickUpDate orderRemarks orderRemarksForReceipt promotionCode discountAmount flightDateTime flightNumber destination terminal plannedDispatchedDateTime deliveryRemTime pickedUpByCourier deliveredByCourier processingSubStore channel { code label } customer { id civility firstname lastname organization email accountingContact { id civility firstname lastname locale email } billingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } deliveryContact { id civility firstname lastname locale email } shippingAddress { civility firstname lastname street1 street2 complementary zipCode city country countryIsoCode company state phone phoneSecondary } } invoiceDetails { documentDetails { format } paymentTerms { days type } } orderLines { id index quantity priceAdditionalInfo originUnitPrice price shippingPrice totalPrice canRefund lagItem pluCode canOpenIncident taxRecalculationRequired cancellations { id amount shippingAmount commissionAmount commissionTotalAmount reasonCode createdDate quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } history { createdDate lastUpdatedDate debitedDate shippedDate receivedDate } offer { id stateCode sku description price product { sku title description brand category { code label } media { mediaUrl type mimeType } } } productMedias { mediaUrl type mimeType } promotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } refunds { id cancelledSource amount shippingAmount commissionAmount commissionTaxAmount commissionTotalAmount reasonCode createdDate refundState transactionDate transactionNumber quantity commissionTaxes { amount code } shippingTaxes { amount code originUnitAmount } taxes { amount code originUnitAmount } } shippingTaxes { amount code originUnitAmount } state { state reason { code label } } status { state reason { code label } } taxes { amount code originUnitAmount } } promotions { totalDeducedAmount appliedPromotions { id deducedAmount offeredQuantity apportioned configuration { type internalDescription percentageOff amountOff freeItemsQuantity } } } references { orderReferenceForCustomer orderReferenceForSeller } shipping { price carrier carrierCode trackingNumber trackingUrl pudoId type { code label } zone { code label } } state { state reason { code label } } status { state reason { code label } } } }}\"}",
+      "body": "{\"pageSize\":10}",
+      "description": "Hybris Trex_Get_All_Orders.",
+      "builtIn": true
+    }
+  ]
+}

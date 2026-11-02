@@ -20,7 +20,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +42,7 @@ public class PlaceOrderPlaywrightBridge {
 
     private final BrowserFactory browserFactory;
     private final ScreenshotUtil screenshotUtil;
+    private final ConcurrentHashMap<String, List<SessionBrowser>> live = new ConcurrentHashMap<>();
 
     public SessionBrowser open(String jobId, int sessionIndex, boolean headless, int slowMo) {
         Path harDir = Paths.get("artifacts", "har", jobId);
@@ -54,7 +58,26 @@ public class PlaceOrderPlaywrightBridge {
                 .setViewportSize(1400, 900)
                 .setRecordHarPath(harDir.resolve("session-" + sessionIndex + ".har")));
         Page page = context.newPage();
-        return new SessionBrowser(playwright, browser, context, page, jobId, sessionIndex);
+        SessionBrowser session = new SessionBrowser(playwright, browser, context, page, jobId, sessionIndex);
+        live.computeIfAbsent(jobId, key -> new CopyOnWriteArrayList<>()).add(session);
+        return session;
+    }
+
+    public void abort(String jobId) {
+        if (!StringUtils.hasText(jobId)) {
+            return;
+        }
+        List<SessionBrowser> browsers = live.remove(jobId.trim());
+        if (browsers == null) {
+            return;
+        }
+        for (SessionBrowser browser : browsers) {
+            try {
+                browser.close();
+            } catch (Exception ignored) {
+                // Stop must not wait on Playwright
+            }
+        }
     }
 
     public String loginCiam(SessionBrowser browser, String loginUrl, String email, String password,

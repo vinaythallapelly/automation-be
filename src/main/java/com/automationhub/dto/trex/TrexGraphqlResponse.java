@@ -7,6 +7,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Getter
 @Setter
 @Builder
@@ -16,9 +19,12 @@ import lombok.Setter;
 public class TrexGraphqlResponse {
     private boolean ok;
     private String trexTarget;
+    private String method;
     private String url;
     private int status;
+    private Map<String, String> requestHeaders = new LinkedHashMap<>();
     private String requestBody;
+    private String curl;
     private String responseBody;
     private String error;
 }

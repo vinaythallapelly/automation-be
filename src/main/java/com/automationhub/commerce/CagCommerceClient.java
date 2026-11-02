@@ -252,12 +252,17 @@ public class CagCommerceClient {
     }
 
     public JsonNode createCart(CommerceProperties.Target target, String token, String userId) {
-        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts"))
+        return createCart(target, token, userId, null);
+    }
+
+    public JsonNode createCart(CommerceProperties.Target target, String token, String userId, String referenceGuid) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts"))
                 .queryParam("fields", occFields(target, null))
-                .queryParam("lang", occLang(target))
-                .encode()
-                .build()
-                .toUri();
+                .queryParam("lang", occLang(target));
+        if (StringUtils.hasText(referenceGuid)) {
+            builder.queryParam("referenceGuid", referenceGuid.trim());
+        }
+        URI uri = builder.encode().build().toUri();
         return read(postJson(uri, token, Map.of()));
     }
 
@@ -316,6 +321,243 @@ public class CagCommerceClient {
         return read(get(uri, token));
     }
 
+    public JsonNode getAllTotalUnitCount(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = UriComponentsBuilder.fromUriString(
+                        ws(target, users(userId) + "/carts/" + cartId + "/getAllTotalUnitCount"))
+                .queryParam("lang", occLang(target))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    public JsonNode shopTogetherEnable(CommerceProperties.Target target, String token, String userId) {
+        return shopTogetherGet(target, token, userId, "/shop-together/enable");
+    }
+
+    public JsonNode shopTogetherHasList(CommerceProperties.Target target, String token, String userId) {
+        return shopTogetherGet(target, token, userId, "/hasweshop");
+    }
+
+    public JsonNode shopTogetherHomepage(CommerceProperties.Target target, String token, String userId) {
+        return shopTogetherGet(target, token, userId, "/shopper/shop-together");
+    }
+
+    public JsonNode shopTogetherBuyerHomepage(CommerceProperties.Target target, String token, String userId) {
+        return shopTogetherGet(target, token, userId, "/buyer/shop-together");
+    }
+
+    public JsonNode addShopTogetherEntry(CommerceProperties.Target target, String token, String userId,
+                                         String offerCode, long qty, String checkoutType) {
+        return addShopTogetherBuyerEntry(target, token, userId, offerCode, qty, checkoutType);
+    }
+
+    public JsonNode addShopTogetherBuyerEntry(CommerceProperties.Target target, String token, String userId,
+                                              String offerCode, long qty, String checkoutType) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/entries", Map.of(
+                "qty", qty,
+                "checkoutType", checkoutTypeOrDefault(checkoutType),
+                "code", offerCode,
+                "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode addShopTogetherShopperEntry(CommerceProperties.Target target, String token, String userId,
+                                                String cartId, String offerCode, long qty, String checkoutType) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/entries", Map.of(
+                "qty", qty,
+                "checkoutType", checkoutTypeOrDefault(checkoutType),
+                "code", offerCode,
+                "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode createShopTogether(CommerceProperties.Target target, String token, String userId,
+                                       Map<String, Object> body) {
+        return createShopTogether(target, token, userId, body, false);
+    }
+
+    public JsonNode createShopTogether(CommerceProperties.Target target, String token, String userId,
+                                       Map<String, Object> body, boolean campaign) {
+        String path = campaign ? "/weshop/campaign/create" : "/weshop/create";
+        URI uri = shopTogetherUri(target, userId, path, Map.of());
+        return read(postJson(uri, token, body == null ? Map.of() : body));
+    }
+
+    public JsonNode shopTogetherEdit(CommerceProperties.Target target, String token, String userId) {
+        return shopTogetherGet(target, token, userId, "/edit");
+    }
+
+    public JsonNode shopTogetherPreLanding(CommerceProperties.Target target, String token, String userId, String listCode) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/pre-landing", Map.of("code", listCode));
+        return read(get(uri, token));
+    }
+
+    public JsonNode updateShopTogether(CommerceProperties.Target target, String token, String userId,
+                                       Map<String, Object> body) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/update", Map.of());
+        return read(patchJson(uri, token, body == null ? Map.of() : body));
+    }
+
+    public JsonNode deleteShopTogether(CommerceProperties.Target target, String token, String userId) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/delete", Map.of());
+        return read(deleteJson(uri, token));
+    }
+
+    public JsonNode joinShopTogether(CommerceProperties.Target target, String token, String userId, String listCode) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/join", Map.of("code", listCode));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode leaveShopTogether(CommerceProperties.Target target, String token, String userId) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/leave", Map.of());
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode removeShopTogetherBuyers(CommerceProperties.Target target, String token, String userId, String buyers) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/remove", Map.of("buyers", buyers));
+        return read(deleteJson(uri, token));
+    }
+
+    public JsonNode shopTogetherShopperCart(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper",
+                Map.of("fields", occFields(target, null)));
+        return read(get(uri, token));
+    }
+
+    public JsonNode shopTogetherBuyerCart(CommerceProperties.Target target, String token, String userId) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer", Map.of("fields", occFields(target, null)));
+        return read(get(uri, token));
+    }
+
+    public JsonNode shopTogetherShopperCount(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/getTotalUnitCount", Map.of());
+        return read(get(uri, token));
+    }
+
+    public JsonNode shopTogetherBuyerCount(CommerceProperties.Target target, String token, String userId) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/getTotalUnitCount", Map.of());
+        return read(get(uri, token));
+    }
+
+    public JsonNode removeShopTogetherShopperEntry(CommerceProperties.Target target, String token, String userId,
+                                                   String cartId, String weShopCartCode, String offerCode) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/entries", Map.of(
+                "weShopCartCode", weShopCartCode,
+                "offerCode", offerCode));
+        return read(deleteJson(uri, token));
+    }
+
+    public JsonNode removeShopTogetherBuyerEntry(CommerceProperties.Target target, String token, String userId,
+                                                 String offerCode) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/entries/remove", Map.of("offerCode", offerCode));
+        return read(deleteJson(uri, token));
+    }
+
+    public JsonNode updateShopTogetherShopperEntry(CommerceProperties.Target target, String token, String userId,
+                                                   String cartId, int entryNumber, long qty, String offerId, String buyerUserId) {
+        URI uri = shopTogetherUri(target, userId,
+                "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/entries/" + entryNumber, Map.of(
+                        "qty", qty,
+                        "offerId", offerId == null ? "" : offerId,
+                        "userId", buyerUserId,
+                        "fields", occFields(target, null)));
+        return read(patchJson(uri, token, Map.of()));
+    }
+
+    public JsonNode updateShopTogetherBuyerEntry(CommerceProperties.Target target, String token, String userId,
+                                                 String offerCode, long qty) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/update-entries", Map.of(
+                "qty", qty,
+                "code", offerCode,
+                "fields", occFields(target, null)));
+        return read(patchJson(uri, token, Map.of()));
+    }
+
+    public JsonNode checkShopTogetherShopper(CommerceProperties.Target target, String token, String userId,
+                                             String cartId, String weShopCartCode) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/check",
+                Map.of("weShopCartCode", weShopCartCode, "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode uncheckShopTogetherShopper(CommerceProperties.Target target, String token, String userId,
+                                               String cartId, String weShopCartCode) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/uncheck",
+                Map.of("weShopCartCode", weShopCartCode, "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode checkShopTogetherBuyer(CommerceProperties.Target target, String token, String userId, String offerCodes) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/check",
+                Map.of("offerCodes", offerCodes, "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode uncheckShopTogetherBuyer(CommerceProperties.Target target, String token, String userId, String offerCodes) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/uncheck",
+                Map.of("offerCodes", offerCodes, "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode lockShopTogether(CommerceProperties.Target target, String token, String userId, String cartId) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/lock", Map.of());
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode removeShopTogetherOos(CommerceProperties.Target target, String token, String userId,
+                                          String cartId, String offerCodes) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/shopper/entries/remove",
+                Map.of("offerCodes", offerCodes, "fields", occFields(target, null)));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode shareShopTogetherFinalPrice(CommerceProperties.Target target, String token, String userId,
+                                                String cartId, String buyers) {
+        URI uri = shopTogetherUri(target, userId, "/carts/" + cartOrCurrent(cartId) + "/weshop/share/finalprice",
+                Map.of("buyers", buyers));
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    public JsonNode shopTogetherBuyerOrder(CommerceProperties.Target target, String token, String userId,
+                                           String orderCode, boolean weShopCart) {
+        URI uri = shopTogetherUri(target, userId, "/weshop/buyer/order/" + orderCode, Map.of("weShopCart", weShopCart));
+        return read(get(uri, token));
+    }
+
+    private URI shopTogetherUri(CommerceProperties.Target target, String userId, String path, Map<String, ?> query) {
+        String suffix = path.startsWith("/") ? path : "/" + path;
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, users(userId) + suffix))
+                .queryParam("lang", occLang(target));
+        if (query != null) {
+            query.forEach((key, value) -> {
+                if (value != null && StringUtils.hasText(String.valueOf(value))) {
+                    builder.queryParam(key, value);
+                }
+            });
+        }
+        return builder.encode().build().toUri();
+    }
+
+    private static String cartOrCurrent(String cartId) {
+        return StringUtils.hasText(cartId) ? cartId.trim() : "current";
+    }
+
+    private static String checkoutTypeOrDefault(String checkoutType) {
+        return StringUtils.hasText(checkoutType) ? checkoutType : "DEPARTURE";
+    }
+
+    private JsonNode shopTogetherGet(CommerceProperties.Target target, String token, String userId, String path) {
+        String suffix = path.startsWith("/") ? path : "/" + path;
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/weshop" + suffix))
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
     public JsonNode addEntry(CommerceProperties.Target target, String token, String userId, String cartId,
                              String offerCode, long qty, String checkoutType, String pwpCode) {
         String type = StringUtils.hasText(checkoutType) ? checkoutType : "HOMEDELIVERYNONTRAVELLER";
@@ -352,6 +594,52 @@ public class CagCommerceClient {
                 .build()
                 .toUri();
         delete(uri, token);
+    }
+
+    public JsonNode checkCartEntries(CommerceProperties.Target target, String token, String userId, String cartId,
+                                     List<Map<String, Object>> selectedEntries) {
+        return postSelectedEntries(target, token, userId, cartId, "check", selectedEntries);
+    }
+
+    public JsonNode uncheckCartEntries(CommerceProperties.Target target, String token, String userId, String cartId,
+                                       List<Map<String, Object>> selectedEntries) {
+        return postSelectedEntries(target, token, userId, cartId, "uncheck", selectedEntries);
+    }
+
+    public JsonNode removeWishlistEntries(CommerceProperties.Target target, String token, String userId, String cartId,
+                                          List<Map<String, Object>> selectedEntries) {
+        return postSelectedEntries(target, token, userId, cartId, "remove", selectedEntries);
+    }
+
+    public JsonNode updateWishlistQty(CommerceProperties.Target target, String token, String userId, String cartId,
+                                      String offerCode, String checkoutType, String pwpCode, long qty, Boolean oddEntry) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(
+                        ws(target, users(userId) + "/carts/" + cartId + "/entries/update"))
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .queryParam("offerCode", offerCode)
+                .queryParam("previousCheckoutType", checkoutType)
+                .queryParam("quantity", qty);
+        if (StringUtils.hasText(pwpCode)) {
+            builder.queryParam("pwpCode", pwpCode);
+        }
+        if (oddEntry != null) {
+            builder.queryParam("isODDEntry", oddEntry);
+        }
+        URI uri = builder.encode().build().toUri();
+        return read(postJson(uri, token, Map.of()));
+    }
+
+    private JsonNode postSelectedEntries(CommerceProperties.Target target, String token, String userId, String cartId,
+                                         String action, List<Map<String, Object>> selectedEntries) {
+        URI uri = UriComponentsBuilder.fromUriString(
+                        ws(target, users(userId) + "/carts/" + cartId + "/entries/" + action))
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", occFields(target, null))
+                .encode()
+                .build()
+                .toUri();
+        return read(postJson(uri, token, Map.of("selectedEntries", selectedEntries == null ? List.of() : selectedEntries)));
     }
 
     public JsonNode applyVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
@@ -1109,6 +1397,15 @@ public class CagCommerceClient {
             spec = auth(spec, token);
             spec.retrieve().toBodilessEntity();
             return "";
+        });
+    }
+
+    private String deleteJson(URI uri, String token) {
+        return exchange("DELETE", String.valueOf(uri), Map.of(), () -> {
+            RestClient.RequestHeadersSpec<?> spec = occRestClient.delete().uri(uri);
+            spec = auth(spec, token);
+            String body = spec.retrieve().body(String.class);
+            return body == null ? "" : body;
         });
     }
 

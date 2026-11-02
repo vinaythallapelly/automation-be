@@ -2,8 +2,10 @@ package com.automationhub.service;
 
 import com.automationhub.commerce.CagCommerceClient;
 import com.automationhub.commerce.CommerceException;
+import com.automationhub.commerce.OccCartUnitCount;
 import com.automationhub.commerce.OccChannel;
 import com.automationhub.commerce.OccDeliveryPayloads;
+import com.automationhub.commerce.OccTravelMode;
 import com.automationhub.config.CommerceProperties;
 import com.automationhub.dto.CommerceRequest;
 import com.automationhub.dto.CommerceTargetResponse;
@@ -359,20 +361,20 @@ public class CommerceOpsService {
     }
 
     public JsonNode createCart(CommerceRequest request) {
-        JsonNode cart = client.createCart(target(request), token(request), user(request));
-        return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+        JsonNode cart = client.createCart(target(request), token(request), user(request), request.getReferenceGuid());
+        return cartPayload(request, cart);
     }
 
     public JsonNode getCart(CommerceRequest request) {
         try {
             JsonNode cart = client.getCart(target(request), token(request), user(request), requestedCart(request));
-            return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+            return cartPayload(request, cart);
         } catch (CommerceException exception) {
             if (!client.isCartNotFound(exception) || client.anonymousUser(user(request))) {
                 throw exception;
             }
             JsonNode cart = restoreRegisteredCart(request, true);
-            return stampCartId(cart, client.cartIdForUser(cart, user(request)), cart);
+            return cartPayload(request, cart);
         }
     }
 
@@ -381,9 +383,9 @@ public class CommerceOpsService {
             throw new CommerceException("offer code is required (Postman codes=offer_xxxxx, not MP JSON)");
         }
         long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
-        String cartId = resolveCartId(request, true);
+        String cartId = cartIdForCheckout(request);
         try {
-            return stampCartId(client.addEntry(
+            return withBagCount(request, stampCartId(client.addEntry(
                     target(request),
                     token(request),
                     user(request),
@@ -391,8 +393,20 @@ public class CommerceOpsService {
                     request.getProductCode().trim(),
                     qty,
                     request.getCheckoutType(),
-                    request.getPwpCode()), cartId, null);
+                    request.getPwpCode()), cartId, null));
         } catch (CommerceException exception) {
+            if (travelModeCartError(exception)) {
+                String switched = openLinkedCart(request, cartId);
+                return withBagCount(request, stampCartId(client.addEntry(
+                        target(request),
+                        token(request),
+                        user(request),
+                        switched,
+                        request.getProductCode().trim(),
+                        qty,
+                        request.getCheckoutType(),
+                        request.getPwpCode()), switched, null));
+            }
             if (!client.isCartNotFound(exception)) {
                 throw exception;
             }
@@ -402,7 +416,7 @@ public class CommerceOpsService {
                 throw exception;
             }
             request.setCartId(fresh);
-            return stampCartId(client.addEntry(
+            return withBagCount(request, stampCartId(client.addEntry(
                     target(request),
                     token(request),
                     user(request),
@@ -410,7 +424,7 @@ public class CommerceOpsService {
                     request.getProductCode().trim(),
                     qty,
                     request.getCheckoutType(),
-                    request.getPwpCode()), fresh, cart);
+                    request.getPwpCode()), fresh, cart));
         }
     }
 
@@ -419,7 +433,7 @@ public class CommerceOpsService {
             throw new CommerceException("entryNumber is required");
         }
         long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
-        return client.patchQty(target(request), token(request), user(request), cart(request), request.getEntryNumber(), qty);
+        return withBagCount(request, client.patchQty(target(request), token(request), user(request), cart(request), request.getEntryNumber(), qty));
     }
 
     public JsonNode removeEntry(CommerceRequest request) {
@@ -427,7 +441,42 @@ public class CommerceOpsService {
             throw new CommerceException("entryNumber is required");
         }
         client.removeEntry(target(request), token(request), user(request), cart(request), request.getEntryNumber());
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
+    }
+
+    public JsonNode checkCartEntries(CommerceRequest request) {
+        return withBagCount(request, stampCartId(client.checkCartEntries(
+                target(request), token(request), user(request), cart(request), selectedEntries(request)), cart(request), null));
+    }
+
+    public JsonNode uncheckCartEntries(CommerceRequest request) {
+        return withBagCount(request, stampCartId(client.uncheckCartEntries(
+                target(request), token(request), user(request), cart(request), selectedEntries(request)), cart(request), null));
+    }
+
+    public JsonNode removeWishlistEntries(CommerceRequest request) {
+        return withBagCount(request, stampCartId(client.removeWishlistEntries(
+                target(request), token(request), user(request), cart(request), selectedEntries(request)), cart(request), null));
+    }
+
+    public JsonNode updateWishlistQty(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getProductCode())) {
+            throw new CommerceException("offerId is required");
+        }
+        if (!StringUtils.hasText(request.getCheckoutType())) {
+            throw new CommerceException("checkoutType is required");
+        }
+        long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
+        return withBagCount(request, stampCartId(client.updateWishlistQty(
+                target(request),
+                token(request),
+                user(request),
+                cart(request),
+                request.getProductCode().trim(),
+                request.getCheckoutType().trim(),
+                request.getPwpCode(),
+                qty,
+                request.getOddEntry()), cart(request), null));
     }
 
     public JsonNode applyVoucher(CommerceRequest request) {
@@ -435,7 +484,7 @@ public class CommerceOpsService {
             throw new CommerceException("voucherId is required");
         }
         client.applyVoucher(target(request), token(request), user(request), cart(request), request.getVoucherId().trim());
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode deleteVoucher(CommerceRequest request) {
@@ -443,7 +492,7 @@ public class CommerceOpsService {
             throw new CommerceException("voucherId is required");
         }
         client.deleteVoucher(target(request), token(request), user(request), cart(request), request.getVoucherId().trim());
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode rewardDetails(CommerceRequest request) {
@@ -461,12 +510,12 @@ public class CommerceOpsService {
                 cart(request),
                 request.getRedemptionValue(),
                 request.getRedemptionCycle());
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode resetRewardPoints(CommerceRequest request) {
         client.resetRewardPoints(target(request), token(request), user(request), cart(request));
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode applySkyTrax(CommerceRequest request) {
@@ -474,20 +523,311 @@ public class CommerceOpsService {
             throw new CommerceException("redemptionValue in SGD is required");
         }
         client.applySkyTrax(target(request), token(request), user(request), cart(request), request.getRedemptionValue());
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode resetSkyTrax(CommerceRequest request) {
         client.resetSkyTrax(target(request), token(request), user(request), cart(request));
-        return client.getCart(target(request), token(request), user(request), cart(request));
+        return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
     public JsonNode redeemSkyTrax(CommerceRequest request) {
         JsonNode redeemed = client.redeemSkyTrax(target(request), token(request), user(request), cart(request));
         requireOccOk(redeemed, "redeemSkyTraxVoucher");
         return redeemed != null && (redeemed.has("guid") || redeemed.has("code") || redeemed.has("entries"))
-                ? redeemed
-                : client.getCart(target(request), token(request), user(request), cart(request));
+                ? withBagCount(request, redeemed)
+                : cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
+    }
+
+    public JsonNode shopTogetherEnable(CommerceRequest request) {
+        return client.shopTogetherEnable(target(request), token(request), user(request));
+    }
+
+    public JsonNode shopTogetherHasList(CommerceRequest request) {
+        return client.shopTogetherHasList(target(request), token(request), user(request));
+    }
+
+    public JsonNode shopTogetherHomepage(CommerceRequest request) {
+        if (shopTogetherBuyer(request)) {
+            return client.shopTogetherBuyerHomepage(target(request), token(request), user(request));
+        }
+        try {
+            return client.shopTogetherHomepage(target(request), token(request), user(request));
+        } catch (CommerceException exception) {
+            return client.shopTogetherBuyerHomepage(target(request), token(request), user(request));
+        }
+    }
+
+    public JsonNode shopTogetherEdit(CommerceRequest request) {
+        return client.shopTogetherEdit(target(request), token(request), user(request));
+    }
+
+    public JsonNode shopTogetherPreLanding(CommerceRequest request) {
+        String listCode = shopTogetherListCode(request);
+        if (!StringUtils.hasText(listCode)) {
+            throw new CommerceException("listCode is required (OCC pre-landing ?code=)");
+        }
+        return client.shopTogetherPreLanding(target(request), token(request), user(request), listCode);
+    }
+
+    public JsonNode updateShopTogether(CommerceRequest request) {
+        JsonNode updated = client.updateShopTogether(target(request), token(request), user(request), shopTogetherCreateBody(request, false));
+        requireShopTogetherOk(updated, "weshop/update");
+        return updated;
+    }
+
+    public JsonNode deleteShopTogether(CommerceRequest request) {
+        JsonNode deleted = emptyIfBlank(client.deleteShopTogether(target(request), token(request), user(request)));
+        if (deleted.isObject() && deleted.size() > 0) {
+            requireShopTogetherOk(deleted, "weshop/delete");
+        }
+        return deleted;
+    }
+
+    public JsonNode joinShopTogether(CommerceRequest request) {
+        String listCode = shopTogetherListCode(request);
+        if (!StringUtils.hasText(listCode)) {
+            throw new CommerceException("listCode is required (OCC buyer/join ?code=)");
+        }
+        JsonNode joined = client.joinShopTogether(target(request), token(request), user(request), listCode);
+        requireShopTogetherOk(joined, "weshop/buyer/join");
+        return joined;
+    }
+
+    public JsonNode leaveShopTogether(CommerceRequest request) {
+        JsonNode left = client.leaveShopTogether(target(request), token(request), user(request));
+        requireShopTogetherOk(left, "weshop/buyer/leave");
+        return left;
+    }
+
+    public JsonNode removeShopTogetherBuyers(CommerceRequest request) {
+        String buyers = firstText(request.getBuyers(), request.getListCode());
+        if (!StringUtils.hasText(buyers)) {
+            throw new CommerceException("buyers is required");
+        }
+        JsonNode removed = emptyIfBlank(client.removeShopTogetherBuyers(target(request), token(request), user(request), buyers));
+        if (removed.isObject() && removed.size() > 0) {
+            requireShopTogetherOk(removed, "weshop/remove");
+        }
+        return removed;
+    }
+
+    public JsonNode shopTogetherCart(CommerceRequest request) {
+        if (shopTogetherBuyer(request)) {
+            return client.shopTogetherBuyerCart(target(request), token(request), user(request));
+        }
+        return client.shopTogetherShopperCart(target(request), token(request), user(request), requestedCartOrCurrent(request));
+    }
+
+    public JsonNode shopTogetherCount(CommerceRequest request) {
+        if (shopTogetherBuyer(request)) {
+            return client.shopTogetherBuyerCount(target(request), token(request), user(request));
+        }
+        return client.shopTogetherShopperCount(target(request), token(request), user(request), requestedCartOrCurrent(request));
+    }
+
+    public JsonNode addShopTogetherEntry(CommerceRequest request) {
+        String offer = firstText(request.getProductCode(), request.getOfferCode());
+        if (!StringUtils.hasText(offer)) {
+            throw new CommerceException("offer code is required for ShopTogether add");
+        }
+        long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
+        String checkoutType = StringUtils.hasText(request.getCheckoutType()) ? request.getCheckoutType() : "DEPARTURE";
+        JsonNode added = shopTogetherBuyer(request)
+                ? client.addShopTogetherBuyerEntry(target(request), token(request), user(request), offer.trim(), qty, checkoutType)
+                : client.addShopTogetherShopperEntry(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), offer.trim(), qty, checkoutType);
+        requireShopTogetherOk(added, shopTogetherBuyer(request) ? "weshop/buyer/entries" : "weshop/shopper/entries");
+        return added;
+    }
+
+    public JsonNode removeShopTogetherEntry(CommerceRequest request) {
+        String offer = firstText(request.getOfferCode(), request.getProductCode());
+        if (!StringUtils.hasText(offer)) {
+            throw new CommerceException("offerCode is required");
+        }
+        if (shopTogetherBuyer(request)) {
+            return emptyIfBlank(client.removeShopTogetherBuyerEntry(target(request), token(request), user(request), offer.trim()));
+        }
+        if (!StringUtils.hasText(request.getWeShopCartCode())) {
+            throw new CommerceException("weShopCartCode is required for staff remove");
+        }
+        return emptyIfBlank(client.removeShopTogetherShopperEntry(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), request.getWeShopCartCode().trim(), offer.trim()));
+    }
+
+    public JsonNode updateShopTogetherEntry(CommerceRequest request) {
+        String offer = firstText(request.getOfferCode(), request.getProductCode());
+        long qty = request.getQuantity() == null || request.getQuantity() < 1 ? 1 : request.getQuantity();
+        if (shopTogetherBuyer(request)) {
+            if (!StringUtils.hasText(offer)) {
+                throw new CommerceException("offer code is required");
+            }
+            JsonNode updated = client.updateShopTogetherBuyerEntry(target(request), token(request), user(request), offer.trim(), qty);
+            requireShopTogetherOk(updated, "weshop/buyer/update-entries");
+            return updated;
+        }
+        if (request.getEntryNumber() == null) {
+            throw new CommerceException("entryNumber is required for staff qty update");
+        }
+        JsonNode updated = client.updateShopTogetherShopperEntry(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), request.getEntryNumber(), qty,
+                offer == null ? "" : offer, firstText(request.getBuyers(), user(request)));
+        requireShopTogetherOk(updated, "weshop/shopper/entries");
+        return updated;
+    }
+
+    public JsonNode checkShopTogether(CommerceRequest request) {
+        if (shopTogetherBuyer(request)) {
+            String offers = firstText(request.getOfferCode(), request.getProductCode());
+            if (!StringUtils.hasText(offers)) {
+                throw new CommerceException("offerCodes is required");
+            }
+            return client.checkShopTogetherBuyer(target(request), token(request), user(request), offers);
+        }
+        if (!StringUtils.hasText(request.getWeShopCartCode())) {
+            throw new CommerceException("weShopCartCode is required");
+        }
+        return client.checkShopTogetherShopper(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), request.getWeShopCartCode().trim());
+    }
+
+    public JsonNode uncheckShopTogether(CommerceRequest request) {
+        if (shopTogetherBuyer(request)) {
+            String offers = firstText(request.getOfferCode(), request.getProductCode());
+            if (!StringUtils.hasText(offers)) {
+                throw new CommerceException("offerCodes is required");
+            }
+            return client.uncheckShopTogetherBuyer(target(request), token(request), user(request), offers);
+        }
+        if (!StringUtils.hasText(request.getWeShopCartCode())) {
+            throw new CommerceException("weShopCartCode is required");
+        }
+        return client.uncheckShopTogetherShopper(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), request.getWeShopCartCode().trim());
+    }
+
+    public JsonNode lockShopTogether(CommerceRequest request) {
+        JsonNode locked = client.lockShopTogether(target(request), token(request), user(request), requestedCartOrCurrent(request));
+        requireShopTogetherOk(locked, "weshop/shopper/lock");
+        return locked;
+    }
+
+    public JsonNode removeShopTogetherOos(CommerceRequest request) {
+        String offers = firstText(request.getOfferCode(), request.getProductCode());
+        if (!StringUtils.hasText(offers)) {
+            throw new CommerceException("offerCodes is required");
+        }
+        return client.removeShopTogetherOos(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), offers);
+    }
+
+    public JsonNode shareShopTogetherFinalPrice(CommerceRequest request) {
+        if (!StringUtils.hasText(request.getBuyers())) {
+            throw new CommerceException("buyers is required");
+        }
+        JsonNode sent = client.shareShopTogetherFinalPrice(target(request), token(request), user(request),
+                requestedCartOrCurrent(request), request.getBuyers().trim());
+        requireShopTogetherOk(sent, "weshop/share/finalprice");
+        return sent;
+    }
+
+    public JsonNode createShopTogether(CommerceRequest request) {
+        Map<String, Object> body = shopTogetherCreateBody(request, true);
+        boolean campaign = Boolean.TRUE.equals(request.getCampaign())
+                || Boolean.TRUE.equals(body.get("campaign"));
+        JsonNode created = client.createShopTogether(target(request), token(request), user(request), body, campaign);
+        requireShopTogetherOk(created, campaign ? "weshop/campaign/create" : "weshop/create");
+        ObjectNode out = objectMapper.createObjectNode();
+        if (created != null && created.isObject()) {
+            out.setAll((ObjectNode) created);
+        }
+        try {
+            out.set("homepage", client.shopTogetherHomepage(target(request), token(request), user(request)));
+        } catch (RuntimeException ignored) {
+            // list URL is optional after create
+        }
+        return out;
+    }
+
+    private Map<String, Object> shopTogetherCreateBody(CommerceRequest request, boolean requireDeadline) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (request.getPayload() != null) {
+            body.putAll(request.getPayload());
+        }
+        Object name = body.get("name");
+        if (name == null || !StringUtils.hasText(String.valueOf(name))) {
+            throw new CommerceException("List name is required");
+        }
+        Object collectionPoint = body.get("collectionPoint");
+        if (collectionPoint == null || !StringUtils.hasText(String.valueOf(collectionPoint))) {
+            throw new CommerceException("Collection point is required");
+        }
+        Object expiryDate = body.get("expiryDate");
+        if (requireDeadline && (expiryDate == null || !StringUtils.hasText(String.valueOf(expiryDate)))) {
+            throw new CommerceException("Order deadline is required");
+        }
+        body.putIfAbsent("brands", List.of());
+        body.putIfAbsent("merchants", List.of());
+        body.putIfAbsent("staffPrice", Boolean.FALSE);
+        body.putIfAbsent("salePrice", Boolean.FALSE);
+        body.remove("campaign");
+        return body;
+    }
+
+    private boolean shopTogetherBuyer(CommerceRequest request) {
+        return request != null && "buyer".equalsIgnoreCase(request.getShopTogetherRole());
+    }
+
+    private String shopTogetherListCode(CommerceRequest request) {
+        if (request == null) {
+            return null;
+        }
+        if (StringUtils.hasText(request.getListCode())) {
+            return request.getListCode().trim();
+        }
+        if (request.getPayload() != null && request.getPayload().get("code") != null) {
+            return String.valueOf(request.getPayload().get("code")).trim();
+        }
+        return null;
+    }
+
+    private String requestedCartOrCurrent(CommerceRequest request) {
+        try {
+            return requestedCart(request);
+        } catch (CommerceException exception) {
+            return "current";
+        }
+    }
+
+    private static String firstText(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return null;
+    }
+
+    private JsonNode emptyIfBlank(JsonNode node) {
+        return node == null || node.isMissingNode() || (node.isTextual() && !StringUtils.hasText(node.asText()))
+                ? objectMapper.createObjectNode()
+                : node;
+    }
+
+    private void requireShopTogetherOk(JsonNode node, String action) {
+        if (node == null || node.isNull() || node.isMissingNode() || (node.isObject() && node.size() == 0)) {
+            return;
+        }
+        requireOccOk(node, action);
+        String status = node.path("status").asText("");
+        if (StringUtils.hasText(status) && !"SUCCESS".equalsIgnoreCase(status) && !"OK".equalsIgnoreCase(status)) {
+            String message = node.path("message").asText(action + " failed");
+            throw new CommerceException(message);
+        }
     }
 
     private void requireOccOk(JsonNode node, String action) {
@@ -940,11 +1280,7 @@ public class CommerceOpsService {
 
     private String requestedCart(CommerceRequest request) {
         if (request != null && StringUtils.hasText(request.getCartId())) {
-            String cartId = request.getCartId().trim();
-            if (!client.anonymousUser(user(request)) && client.looksLikeGuid(cartId)) {
-                return "current";
-            }
-            return cartId;
+            return request.getCartId().trim();
         }
         if (!client.anonymousUser(user(request))) {
             return "current";
@@ -954,6 +1290,34 @@ public class CommerceOpsService {
 
     private String cart(CommerceRequest request) {
         return resolveCartId(request, true);
+    }
+
+    private List<Map<String, Object>> selectedEntries(CommerceRequest request) {
+        List<Map<String, Object>> raw = request.getSelectedEntries();
+        if (raw == null || raw.isEmpty()) {
+            throw new CommerceException("selectedEntries is required");
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            if (row == null || !StringUtils.hasText(text(row.get("offerId")))) {
+                throw new CommerceException("selectedEntries.offerId is required");
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("offerId", text(row.get("offerId")));
+            item.put("checkoutType", text(row.get("checkoutType")));
+            item.put("pwpCode", text(row.get("pwpCode")));
+            item.put("oddEntry", boolFlag(row.get("oddEntry")));
+            item.put("staffExclusive", boolFlag(row.get("staffExclusive")));
+            out.add(item);
+        }
+        return out;
+    }
+
+    private static boolean boolFlag(Object value) {
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        return value != null && "true".equalsIgnoreCase(String.valueOf(value).trim());
     }
 
     private String resolveCartId(CommerceRequest request, boolean createIfMissing) {
@@ -974,7 +1338,7 @@ public class CommerceOpsService {
             request.setCartId(createdId);
             return createdId;
         }
-        if (StringUtils.hasText(cartId) && !"current".equalsIgnoreCase(cartId) && !client.looksLikeGuid(cartId)) {
+        if (StringUtils.hasText(cartId) && !"current".equalsIgnoreCase(cartId)) {
             return cartId;
         }
         JsonNode cart = restoreRegisteredCart(request, createIfMissing);
@@ -995,6 +1359,109 @@ public class CommerceOpsService {
             }
             return client.createCart(target(request), token(request), user(request));
         }
+    }
+
+    private JsonNode cartPayload(CommerceRequest request, JsonNode cart) {
+        String requested = request.getCartId();
+        String cartId = StringUtils.hasText(requested) && !"current".equalsIgnoreCase(requested.trim())
+                ? requested.trim()
+                : client.cartIdForUser(cart, user(request));
+        if (!StringUtils.hasText(cartId)) {
+            cartId = requested;
+        }
+        return withBagCount(request, stampCartId(cart, cartId, cart));
+    }
+
+    private JsonNode withBagCount(CommerceRequest request, JsonNode cart) {
+        if (!(cart instanceof ObjectNode node)) {
+            return cart;
+        }
+        String cartId = node.path("cartId").asText("");
+        if (!StringUtils.hasText(cartId)) {
+            cartId = request.getCartId();
+        }
+        if (!StringUtils.hasText(cartId)) {
+            return cart;
+        }
+        try {
+            JsonNode counts = client.getAllTotalUnitCount(target(request), token(request), user(request), cartId);
+            node.put("allTotalUnitCount", OccCartUnitCount.of(counts, cartId));
+            node.set("multiCarts", multiCartsNode(counts));
+        } catch (RuntimeException exception) {
+            log.warn("OCC getAllTotalUnitCount failed: {}", exception.getMessage());
+        }
+        return cart;
+    }
+
+    private JsonNode multiCartsNode(JsonNode counts) {
+        com.fasterxml.jackson.databind.node.ArrayNode array = objectMapper.createArrayNode();
+        for (OccCartUnitCount.Bag bag : OccCartUnitCount.bags(counts)) {
+            ObjectNode row = objectMapper.createObjectNode();
+            row.put("type", bag.type() == null ? "" : bag.type());
+            row.put("cartId", bag.cartId() == null ? "" : bag.cartId());
+            row.put("count", bag.count());
+            row.put("shopTogether", bag.shopTogether());
+            row.put("travelMode", bag.travelMode());
+            array.add(row);
+        }
+        return array;
+    }
+
+    private String cartIdForCheckout(CommerceRequest request) {
+        String cartId = resolveCartId(request, true);
+        String wanted = OccTravelMode.ofCheckout(request.getCheckoutType());
+        if (!StringUtils.hasText(wanted)) {
+            return cartId;
+        }
+        try {
+            JsonNode counts = client.getAllTotalUnitCount(target(request), token(request), user(request), cartId);
+            OccCartUnitCount.Bag match = OccCartUnitCount.bagForMode(counts, wanted, false);
+            if (match != null && StringUtils.hasText(match.cartId())) {
+                request.setCartId(match.cartId());
+                return match.cartId();
+            }
+            JsonNode current = client.getCart(target(request), token(request), user(request), cartId);
+            String currentMode = OccTravelMode.ofCart(current);
+            if (!StringUtils.hasText(currentMode) || wanted.equals(currentMode)) {
+                return cartId;
+            }
+            return openLinkedCart(request, cartId);
+        } catch (RuntimeException exception) {
+            log.warn("Could not resolve {} cart for add-to-cart: {}", wanted, exception.getMessage());
+            return cartId;
+        }
+    }
+
+    private String openLinkedCart(CommerceRequest request, String currentCartId) {
+        // POST ?referenceGuid= is anonymous dual-cart link OR login merge of a guest cart.
+        // Logged-in CIAM carts are not anonymous — passing their guid throws "Cart is not anonymous".
+        String referenceGuid = null;
+        if (client.anonymousUser(user(request))) {
+            referenceGuid = currentCartId;
+            try {
+                JsonNode current = client.getCart(target(request), token(request), user(request), currentCartId);
+                String fromCart = current.path("guid").asText("");
+                if (StringUtils.hasText(fromCart)) {
+                    referenceGuid = fromCart;
+                }
+            } catch (RuntimeException exception) {
+                log.warn("Could not read cart guid before creating linked cart: {}", exception.getMessage());
+            }
+        }
+        JsonNode created = client.createCart(target(request), token(request), user(request), referenceGuid);
+        String createdId = client.cartIdForUser(created, user(request));
+        if (!StringUtils.hasText(createdId)) {
+            throw new CommerceException("OCC create cart returned no cart id for the other travel mode");
+        }
+        request.setCartId(createdId);
+        return createdId;
+    }
+
+    private static boolean travelModeCartError(CommerceException exception) {
+        String message = exception.getMessage();
+        return message != null && (message.contains("TRAVELLER_CART_ERROR")
+                || message.contains("NONTRAVELLER_CART_ERROR")
+                || message.contains("CHANGICONNECT_CART_ERROR"));
     }
 
     private JsonNode stampCartId(JsonNode payload, String cartId, JsonNode cart) {
