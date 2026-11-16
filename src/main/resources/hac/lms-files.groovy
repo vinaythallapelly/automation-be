@@ -39,6 +39,7 @@ import org.apache.commons.lang3.time.DateUtils
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.time.LocalDateTime
+import java.util.Calendar
 
 /**
  * HAC Groovy: LMS XML / TXT S3 location + file body for one order.
@@ -56,6 +57,8 @@ import java.time.LocalDateTime
 @Field boolean PRINT_CONTENT = __PRINT_CONTENT__
 @Field int MAX_PRINT_CHARS = __MAX_PRINT_CHARS__
 @Field int TXT_S3_SEARCH_DAYS = __TXT_S3_SEARCH_DAYS__
+@Field String TXT_FROM_DATE = "__TXT_FROM_DATE__"
+@Field String TXT_TO_DATE = "__TXT_TO_DATE__"
 // =======================================================
 
 @Field IntegrationDataService integrationDataService = spring.getBean("integrationDataService")
@@ -90,8 +93,19 @@ println "==================== SUMMARY ===================="
 report.each { println it }
 
 void runForOrder(String orderCode) {
-    if (StringUtils.isBlank(orderCode) || "PUT_ORDER_CODE_HERE".equals(orderCode)) {
-        throw new IllegalArgumentException("Set ORDER_CODE at the top of the script")
+    boolean hasOrder = StringUtils.isNotBlank(orderCode) && !"PUT_ORDER_CODE_HERE".equals(orderCode)
+    BatchFileIntegrationModel xmlIntegration = (BatchFileIntegrationModel) integrationDataService.getIntegrationByCode(XML_INTEGRATION_CODE)
+    BatchFileIntegrationModel txtIntegration = (BatchFileIntegrationModel) integrationDataService.getIntegrationByCode(TXT_INTEGRATION_CODE)
+    if (!hasOrder) {
+        if (INCLUDE_XML || INCLUDE_RETURN_XML) {
+            throw new IllegalArgumentException("ORDER_CODE is required for XML / Refund XML.")
+        }
+        logLine("No ORDER_CODE. Date-range TXT (all files in From/To).")
+        logLine("TXT date range: ${blankTo(TXT_FROM_DATE, "today")} -> ${blankTo(TXT_TO_DATE, "+" + TXT_S3_SEARCH_DAYS + " days")}")
+        if (INCLUDE_TXT || INCLUDE_RETURN_TXT) {
+            listTxtByDate(txtIntegration)
+        }
+        return
     }
     OrderModel order = findOrder(orderCode)
     if (order == null) {
@@ -99,20 +113,21 @@ void runForOrder(String orderCode) {
     }
     logLine("Order: ${order.code}  pk=${order.pk}  created=${order.creationtime}")
     logLine("Store: ${order.store?.uid}  language: ${order.language?.isocode}")
-    BatchFileIntegrationModel xmlIntegration = (BatchFileIntegrationModel) integrationDataService.getIntegrationByCode(XML_INTEGRATION_CODE)
-    BatchFileIntegrationModel txtIntegration = (BatchFileIntegrationModel) integrationDataService.getIntegrationByCode(TXT_INTEGRATION_CODE)
+    logLine("TXT date range: ${blankTo(TXT_FROM_DATE, "order/consignment date")} -> ${blankTo(TXT_TO_DATE, "+" + TXT_S3_SEARCH_DAYS + " days")}")
     if (CollectionUtils.isEmpty(order.consignments)) {
         logLine("No consignments on this order")
     }
-    order.consignments.each { ConsignmentModel consignment ->
-        processConsignment(order, consignment, xmlIntegration, txtIntegration)
+    if (INCLUDE_XML || INCLUDE_TXT) {
+        order.consignments.each { ConsignmentModel consignment ->
+            processConsignment(order, consignment, xmlIntegration, txtIntegration)
+        }
     }
     if (CollectionUtils.isNotEmpty(order.returnRequests)) {
         order.returnRequests.each { ReturnRequestModel returnRequest ->
-            if (INCLUDE_RETURN_XML && INCLUDE_XML) {
+            if (INCLUDE_RETURN_XML) {
                 processReturnXml(order, returnRequest, xmlIntegration)
             }
-            if (INCLUDE_RETURN_TXT && INCLUDE_TXT) {
+            if (INCLUDE_RETURN_TXT) {
                 processReturnTxt(order, returnRequest, txtIntegration)
             }
         }
@@ -450,18 +465,72 @@ Map resolveXmlS3Location(ShopModel shop, BatchFileIntegrationModel xmlIntegratio
     ]
 }
 
+void listTxtByDate(BatchFileIntegrationModel txtIntegration) {
+    Date from = parseDay(TXT_FROM_DATE) ?: timeService.currentTime
+    List<Map> locs = resolveTxtFolders(null, txtIntegration)
+    List<String> dateTokens = txtDateTokens(from)
+    List<Map> hits = []
+    locs.each { Map loc ->
+        AmazonS3 client = s3Client(loc)
+        if (client == null || StringUtils.isBlank(loc.bucket)) {
+            return
+        }
+        String prefix = loc.folder ?: ""
+        ObjectListing listing = client.listObjects(loc.bucket as String, prefix)
+        while (true) {
+            listing.objectSummaries.each { S3ObjectSummary summary ->
+                String key = summary.key
+                if (!dateTokens.any { key.contains(it) }) {
+                    return
+                }
+                boolean refund = key.toUpperCase().contains("INVOICE") || key.toUpperCase().contains("REFUND")
+                if (INCLUDE_TXT && !refund) {
+                    Map hit = new HashMap(loc)
+                    hit.fileName = key.contains("/") ? key.substring(key.lastIndexOf("/") + 1) : key
+                    hit.key = key
+                    hit.existsOnS3 = true
+                    hit.source = "S3 date-range TXT"
+                    hits.add(hit)
+                }
+                if (INCLUDE_RETURN_TXT && refund) {
+                    Map hit = new HashMap(loc)
+                    hit.fileName = key.contains("/") ? key.substring(key.lastIndexOf("/") + 1) : key
+                    hit.key = key
+                    hit.existsOnS3 = true
+                    hit.source = "S3 date-range refund TXT"
+                    hits.add(hit)
+                }
+            }
+            if (!listing.truncated) {
+                break
+            }
+            listing = client.listNextBatchOfObjects(listing)
+        }
+    }
+    if (hits.size() > 40) {
+        logLine("Date-range matched ${hits.size()} TXT files; keeping the first 40.")
+        hits = new ArrayList(hits.subList(0, 40))
+    }
+    hits.unique { it.key }.each { Map loc ->
+        printLocation(loc.source?.toString()?.contains("refund") ? "REFUND TXT" : "TXT", loc)
+    }
+    if (hits.isEmpty()) {
+        logLine("No TXT files in that date range.")
+    }
+}
+
 List<Map> resolveTxtFolders(ShopModel shop, BatchFileIntegrationModel txtIntegration) {
     Map<String, String> cfg = txtIntegration.customConfiguration ?: [:]
-    String tenantId = shop.lmsTenantNo
+    String tenantId = shop?.lmsTenantNo
     String bucket = firstNonBlank(cfg.get(tenantId + "_" + BornintegrationsConstants.S3Bucket.BUCKET_NAME), cfg.get(BornintegrationsConstants.S3Bucket.BUCKET_NAME))
     String accessKey = firstNonBlank(cfg.get(tenantId + "_" + BornintegrationsConstants.S3Bucket.ACCESS_KEY_NAME), cfg.get(BornintegrationsConstants.S3Bucket.ACCESS_KEY_NAME))
     String secretKey = firstNonBlank(cfg.get(tenantId + "_" + BornintegrationsConstants.S3Bucket.SECRET_ACCESS_KEY_NAME), cfg.get(BornintegrationsConstants.S3Bucket.SECRET_ACCESS_KEY_NAME))
     String endpoint = firstNonBlank(cfg.get(tenantId + "_" + BornintegrationsConstants.S3Bucket.ENDPOINT_NAME), cfg.get(BornintegrationsConstants.S3Bucket.ENDPOINT_NAME))
     List<String> folders = []
-    if (StringUtils.isNotBlank(shop.lmsTenantfolder)) {
+    if (shop != null && StringUtils.isNotBlank(shop.lmsTenantfolder)) {
         folders.add(shop.lmsTenantfolder)
     }
-    if (StringUtils.isNotBlank(shop.lmsTenantAltFolder)) {
+    if (shop != null && StringUtils.isNotBlank(shop.lmsTenantAltFolder)) {
         folders.add(shop.lmsTenantAltFolder)
     }
     if (folders.isEmpty()) {
@@ -478,10 +547,7 @@ List<Map> searchTxtOnS3(ShopModel shop, BatchFileIntegrationModel txtIntegration
     if (shop == null || CollectionUtils.isEmpty(receiptNumbers)) {
         return hits
     }
-    List<String> dateTokens = []
-    for (int i = 0; i <= TXT_S3_SEARCH_DAYS; i++) {
-        dateTokens.add(new SimpleDateFormat("YYMMdd").format(DateUtils.addDays(fromDate, i)))
-    }
+    List<String> dateTokens = txtDateTokens(fromDate)
     resolveTxtFolders(shop, txtIntegration).each { Map loc ->
         AmazonS3 client = s3Client(loc)
         if (client == null || StringUtils.isBlank(loc.bucket)) {
@@ -683,6 +749,42 @@ void activateCatalogs() {
     } catch (Exception ex) {
         println "Could not set active catalogs: ${ex.message}"
     }
+}
+
+List<String> txtDateTokens(Date fallbackFrom) {
+    Date from = parseDay(TXT_FROM_DATE) ?: fallbackFrom ?: timeService.currentTime
+    Date to = parseDay(TXT_TO_DATE)
+    List<String> tokens = []
+    SimpleDateFormat format = new SimpleDateFormat("YYMMdd")
+    if (to == null) {
+        for (int i = 0; i <= TXT_S3_SEARCH_DAYS; i++) {
+            tokens.add(format.format(DateUtils.addDays(from, i)))
+        }
+        return tokens
+    }
+    Date cursor = DateUtils.truncate(from, Calendar.DAY_OF_MONTH)
+    Date end = DateUtils.truncate(to, Calendar.DAY_OF_MONTH)
+    int guard = 0
+    while (!cursor.after(end) && guard++ < 400) {
+        tokens.add(format.format(cursor))
+        cursor = DateUtils.addDays(cursor, 1)
+    }
+    return tokens
+}
+
+Date parseDay(String raw) {
+    if (StringUtils.isBlank(raw) || raw.contains("__")) {
+        return null
+    }
+    try {
+        return new SimpleDateFormat("yyyy-MM-dd").parse(raw.trim())
+    } catch (Exception ignored) {
+        return null
+    }
+}
+
+String blankTo(String value, String fallback) {
+    return StringUtils.isBlank(value) ? fallback : value
 }
 
 String joinKey(String folder, String fileName) {

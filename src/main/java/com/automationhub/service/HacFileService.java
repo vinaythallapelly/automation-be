@@ -21,6 +21,7 @@ public class HacFileService {
 
     private final HacGroovyRunner hacGroovyRunner;
     private final HacFileOutputParser parser;
+    private final OrderFileHistoryStore historyStore;
 
     public HacFileResponse preview(HacFileRequest request) {
         HacFileRequest safe = request == null ? new HacFileRequest() : request;
@@ -53,7 +54,7 @@ public class HacFileService {
                 safe.isIncludeMasterSales(), safe.isIncludeMerchantSales(), generate, safe.isCommit());
         try {
             StringBuilder output = new StringBuilder();
-            if (safe.isIncludeXml() || safe.isIncludeTxt()) {
+            if (wantsLms(safe)) {
                 output.append(hacGroovyRunner.execute(HacGroovyRunner.Run.builder()
                         .env(env(safe))
                         .hacUrl(safe.getHacUrl())
@@ -65,7 +66,7 @@ public class HacFileService {
                         .timeoutSeconds(timeout)
                         .build()));
             }
-            if (safe.isIncludeCdi()) {
+            if (wantsCdi(safe)) {
                 if (!output.isEmpty()) {
                     output.append("\n\n========== LMS DONE, STARTING CDI ==========\n\n");
                 }
@@ -96,6 +97,9 @@ public class HacFileService {
                         .build()));
             }
             List<HacFilePayload> files = parser.parse(output.toString());
+            if (historyStore != null) {
+                historyStore.append(safe.getOrderCode(), env(safe), generate, files);
+            }
             return HacFileResponse.builder()
                     .ok(true)
                     .env(env(safe))
@@ -122,13 +126,41 @@ public class HacFileService {
     }
 
     private void validate(HacFileRequest request) {
-        if (!StringUtils.hasText(request.getOrderCode())) {
-            throw new IllegalArgumentException("ORDER_CODE is required.");
-        }
-        if (!request.isIncludeXml() && !request.isIncludeTxt() && !request.isIncludeCdi()
+        if (!wantsLms(request) && !wantsCdi(request)
                 && !request.isIncludeMasterSales() && !request.isIncludeMerchantSales()) {
             throw new IllegalArgumentException("Select XML, TXT, CDI, Master sales, or Merchant sales.");
         }
+        boolean xml = request.isIncludeXml() || request.isIncludeReturnXml();
+        boolean hasOrder = StringUtils.hasText(request.getOrderCode());
+        if (xml && !hasOrder) {
+            throw new IllegalArgumentException("ORDER_CODE is required for XML / Refund XML.");
+        }
+        if (hasOrder) {
+            return;
+        }
+        if ((request.isIncludeTxt() || request.isIncludeReturnTxt())
+                && (!StringUtils.hasText(request.getTxtFromDate()) || !StringUtils.hasText(request.getTxtToDate()))) {
+            throw new IllegalArgumentException("Set TXT From/To dates, or enter an ORDER_CODE.");
+        }
+        if (wantsCdi(request)
+                && (!StringUtils.hasText(request.getCdiFromDate()) || !StringUtils.hasText(request.getCdiToDate()))) {
+            throw new IllegalArgumentException("Set CDI From/To dates, or enter an ORDER_CODE.");
+        }
+        if ((request.isIncludeMasterSales() || request.isIncludeMerchantSales())
+                && (!StringUtils.hasText(request.getMasterFromDate()) || !StringUtils.hasText(request.getMasterToDate()))) {
+            throw new IllegalArgumentException("Set Master/Merchant From/To dates, or enter an ORDER_CODE.");
+        }
+    }
+
+    private boolean wantsLms(HacFileRequest request) {
+        return request.isIncludeXml() || request.isIncludeReturnXml()
+                || request.isIncludeTxt() || request.isIncludeReturnTxt();
+    }
+
+    private boolean wantsCdi(HacFileRequest request) {
+        return request.isIncludeCdi() || request.isIncludeReturnCdi()
+                || request.isIncludeShopTogether() || request.isIncludeShopTogetherRefund()
+                || request.isIncludeCustomerFile();
     }
 
     private boolean generating(HacFileRequest request) {
@@ -137,10 +169,10 @@ public class HacFileService {
 
     private String combinedScript(HacFileRequest request) {
         List<String> parts = new ArrayList<>();
-        if (request.isIncludeXml() || request.isIncludeTxt()) {
+        if (wantsLms(request)) {
             parts.add(renderLms(request));
         }
-        if (request.isIncludeCdi()) {
+        if (wantsCdi(request)) {
             parts.add(renderCdi(request));
         }
         if (request.isIncludeMasterSales() || request.isIncludeMerchantSales()) {
@@ -163,19 +195,26 @@ public class HacFileService {
                 .replace("__INCLUDE_RETURN_TXT__", String.valueOf(request.isIncludeReturnTxt()))
                 .replace("__PRINT_CONTENT__", String.valueOf(request.isPrintContent()))
                 .replace("__MAX_PRINT_CHARS__", String.valueOf(clamp(request.getMaxPrintChars(), 20_000, 250_000)))
-                .replace("__TXT_S3_SEARCH_DAYS__", String.valueOf(clamp(request.getTxtSearchDays(), 1, 60)));
+                .replace("__TXT_S3_SEARCH_DAYS__", String.valueOf(clamp(request.getTxtSearchDays(), 1, 60)))
+                .replace("__TXT_FROM_DATE__", groovyString(request.getTxtFromDate()))
+                .replace("__TXT_TO_DATE__", groovyString(request.getTxtToDate()));
     }
 
     private String renderCdi(HacFileRequest request) {
         return load("hac/cdi-files.groovy")
                 .replace("__ORDER_CODE__", groovyString(request.getOrderCode()))
                 .replace("__GENERATE_IF_MISSING__", String.valueOf(request.isGenerateIfMissing()))
+                .replace("__INCLUDE_CDI__", String.valueOf(request.isIncludeCdi()))
+                .replace("__INCLUDE_REFUND_CDI__", String.valueOf(request.isIncludeReturnCdi()))
                 .replace("__INCLUDE_SHOP_TOGETHER__", String.valueOf(request.isIncludeShopTogether()))
+                .replace("__INCLUDE_SHOP_TOGETHER_REFUND__", String.valueOf(request.isIncludeShopTogetherRefund()))
                 .replace("__INCLUDE_CUSTOMER_FILE__", String.valueOf(request.isIncludeCustomerFile()))
                 .replace("__PRINT_CONTENT__", String.valueOf(request.isPrintContent()))
                 .replace("__MAX_PRINT_CHARS__", String.valueOf(clamp(request.getMaxPrintChars(), 20_000, 250_000)))
                 .replace("__SEARCH_DAYS_AFTER__", String.valueOf(clamp(request.getSearchDaysAfter(), 1, 30)))
-                .replace("__GENERATE_WAIT_SECONDS__", String.valueOf(clamp(request.getGenerateWaitSeconds(), 30, 400)));
+                .replace("__GENERATE_WAIT_SECONDS__", String.valueOf(clamp(request.getGenerateWaitSeconds(), 30, 400)))
+                .replace("__CDI_FROM_DATE__", groovyString(request.getCdiFromDate()))
+                .replace("__CDI_TO_DATE__", groovyString(request.getCdiToDate()));
     }
 
     private String renderMasterSales(HacFileRequest request) {
@@ -183,7 +222,9 @@ public class HacFileService {
                 .replace("__ORDER_CODE__", groovyString(request.getOrderCode()))
                 .replace("__INCLUDE_MASTER_SALES__", String.valueOf(request.isIncludeMasterSales()))
                 .replace("__INCLUDE_MERCHANT_SALES__", String.valueOf(request.isIncludeMerchantSales()))
-                .replace("__MAX_PRINT_CHARS__", String.valueOf(clamp(request.getMaxPrintChars(), 20_000, 250_000)));
+                .replace("__MAX_PRINT_CHARS__", String.valueOf(clamp(request.getMaxPrintChars(), 20_000, 250_000)))
+                .replace("__MASTER_FROM_DATE__", groovyString(request.getMasterFromDate()))
+                .replace("__MASTER_TO_DATE__", groovyString(request.getMasterToDate()));
     }
 
     private String load(String path) {

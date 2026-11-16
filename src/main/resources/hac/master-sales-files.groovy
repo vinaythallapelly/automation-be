@@ -19,7 +19,11 @@ import groovy.transform.Field
 import org.apache.commons.collections4.CollectionUtils
 import org.apache.commons.lang3.StringUtils
 import org.apache.commons.lang3.math.NumberUtils
+import org.apache.commons.lang3.time.DateUtils
 import org.springframework.beans.BeanUtils
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
 
 /**
  * HAC Groovy: Master sales + Merchant sales rows for one order.
@@ -30,6 +34,8 @@ import org.springframework.beans.BeanUtils
 @Field boolean INCLUDE_MASTER_SALES = __INCLUDE_MASTER_SALES__
 @Field boolean INCLUDE_MERCHANT_SALES = __INCLUDE_MERCHANT_SALES__
 @Field int MAX_PRINT_CHARS = __MAX_PRINT_CHARS__
+@Field String MASTER_FROM_DATE = "__MASTER_FROM_DATE__"
+@Field String MASTER_TO_DATE = "__MASTER_TO_DATE__"
 
 @Field SearchRestrictionService searchRestrictionService = spring.getBean("searchRestrictionService")
 @Field FlexibleSearchService flexibleSearchService = spring.getBean("flexibleSearchService")
@@ -57,19 +63,32 @@ println "==================== SUMMARY ===================="
 report.each { println it }
 
 void runForOrder(String orderCode) {
-    if (StringUtils.isBlank(orderCode) || "PUT_ORDER_CODE_HERE".equals(orderCode)) {
-        throw new IllegalArgumentException("Set ORDER_CODE at the top of the script")
+    boolean hasOrder = StringUtils.isNotBlank(orderCode) && !"PUT_ORDER_CODE_HERE".equals(orderCode)
+    OrderModel order = null
+    List<ConsignmentEntryModel> salesEntries
+    List<ReturnEntryModel> refundEntries
+    logLine("Master/Merchant date range: ${blankTo(MASTER_FROM_DATE, "all")} -> ${blankTo(MASTER_TO_DATE, "all")}")
+    if (hasOrder) {
+        order = findOrder(orderCode)
+        if (order == null) {
+            throw new IllegalArgumentException("Order not found: " + orderCode)
+        }
+        logLine("Order: ${order.code}  pk=${order.pk}  created=${order.creationtime}  fraudulent=${order.fraudulent}")
+        if (Boolean.TRUE.equals(order.fraudulent)) {
+            logLine("WARNING: fraudulent orders are excluded from the live Master/Merchant sales Excel. Rows below are still built for inspection.")
+        }
+        salesEntries = consignmentEntries(order)
+        refundEntries = returnEntries(order)
+    } else {
+        Date from = parseDay(MASTER_FROM_DATE)
+        Date to = parseDay(MASTER_TO_DATE)
+        if (from == null || to == null) {
+            throw new IllegalArgumentException("Set Master/Merchant From/To dates, or enter an ORDER_CODE.")
+        }
+        logLine("No ORDER_CODE. Building Master/Merchant rows for the date range.")
+        salesEntries = consignmentEntriesInRange(from, to)
+        refundEntries = returnEntriesInRange(from, to)
     }
-    OrderModel order = findOrder(orderCode)
-    if (order == null) {
-        throw new IllegalArgumentException("Order not found: " + orderCode)
-    }
-    logLine("Order: ${order.code}  pk=${order.pk}  created=${order.creationtime}  fraudulent=${order.fraudulent}")
-    if (Boolean.TRUE.equals(order.fraudulent)) {
-        logLine("WARNING: fraudulent orders are excluded from the live Master/Merchant sales Excel. Rows below are still built for inspection.")
-    }
-    List<ConsignmentEntryModel> salesEntries = consignmentEntries(order)
-    List<ReturnEntryModel> refundEntries = returnEntries(order)
     logLine("Consignment entries: ${salesEntries.size()}")
     logLine("Return entries with xmlGeneratedDate: ${refundEntries.size()}")
     if (INCLUDE_MASTER_SALES) {
@@ -113,7 +132,7 @@ void emitReport(String label, String reportKey, String fileName, OrderModel orde
     }
     logLine("Rows: ${rows.size()} (sales + refund + shipping copies). Same converters as the Excel download.")
     String csv = toCsv(columnKeys, config, rows)
-    String uri = "generated://${reportKey}/${order.code}.csv"
+    String uri = "generated://${reportKey}/${order != null ? order.code : "daterange"}.csv"
     logLine("${label}: ${uri}")
     emitFile(label, fileName, uri, csv)
 }
@@ -226,9 +245,44 @@ OrderModel findOrder(String orderCode) {
     return CollectionUtils.isEmpty(result) ? null : result.get(0)
 }
 
+List<ConsignmentEntryModel> consignmentEntriesInRange(Date from, Date to) {
+    FlexibleSearchQuery query = new FlexibleSearchQuery("""
+        SELECT {ce.pk}
+        FROM {ConsignmentEntry AS ce JOIN Consignment AS c ON {ce.consignment}={c.pk}}
+        WHERE {c.creationtime} >= ?from AND {c.creationtime} <= ?to
+        ORDER BY {c.creationtime} DESC
+    """)
+    query.addQueryParameter("from", DateUtils.truncate(from, Calendar.DAY_OF_MONTH))
+    query.addQueryParameter("to", endOfDay(to))
+    query.setCount(400)
+    List<ConsignmentEntryModel> entries = flexibleSearchService.search(query).result ?: []
+    logLine("Date-range consignment entries found: ${entries.size()}")
+    return entries
+}
+
+List<ReturnEntryModel> returnEntriesInRange(Date from, Date to) {
+    FlexibleSearchQuery query = new FlexibleSearchQuery("""
+        SELECT {re.pk}
+        FROM {ReturnEntry AS re JOIN ReturnRequest AS rr ON {re.returnRequest}={rr.pk}}
+        WHERE {rr.xmlGeneratedDate} IS NOT NULL
+          AND {rr.xmlGeneratedDate} >= ?from AND {rr.xmlGeneratedDate} <= ?to
+        ORDER BY {rr.xmlGeneratedDate} DESC
+    """)
+    query.addQueryParameter("from", DateUtils.truncate(from, Calendar.DAY_OF_MONTH))
+    query.addQueryParameter("to", endOfDay(to))
+    query.setCount(400)
+    List<ReturnEntryModel> entries = flexibleSearchService.search(query).result ?: []
+    logLine("Date-range return entries found: ${entries.size()}")
+    return entries
+}
+
 List<ConsignmentEntryModel> consignmentEntries(OrderModel order) {
     List<ConsignmentEntryModel> entries = []
     (order.consignments ?: []).each { consignment ->
+        Date when = consignment.creationtime ?: order.creationtime
+        if (!inDateRange(when)) {
+            return
+        }
         (consignment.consignmentEntries ?: []).each { entries.add(it) }
     }
     return entries
@@ -241,7 +295,47 @@ List<ReturnEntryModel> returnEntries(OrderModel order) {
             logLine("Skip return ${request.code}: xmlGeneratedDate is empty (official Excel also skips these).")
             return
         }
+        if (!inDateRange(request.xmlGeneratedDate)) {
+            return
+        }
         (request.returnEntries ?: []).each { entries.add(it) }
     }
     return entries
+}
+
+boolean inDateRange(Date value) {
+    Date from = parseDay(MASTER_FROM_DATE)
+    Date to = parseDay(MASTER_TO_DATE)
+    if (from == null && to == null) {
+        return true
+    }
+    if (value == null) {
+        return false
+    }
+    if (from != null && value.before(DateUtils.truncate(from, Calendar.DAY_OF_MONTH))) {
+        return false
+    }
+    if (to != null && value.after(endOfDay(to))) {
+        return false
+    }
+    return true
+}
+
+Date parseDay(String raw) {
+    if (StringUtils.isBlank(raw) || raw.contains("__")) {
+        return null
+    }
+    try {
+        return new SimpleDateFormat("yyyy-MM-dd").parse(raw.trim())
+    } catch (Exception ignored) {
+        return null
+    }
+}
+
+Date endOfDay(Date day) {
+    return DateUtils.addSeconds(DateUtils.addDays(DateUtils.truncate(day, Calendar.DAY_OF_MONTH), 1), -1)
+}
+
+String blankTo(String value, String fallback) {
+    return StringUtils.isBlank(value) ? fallback : value
 }

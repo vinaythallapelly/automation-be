@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Slf4j
@@ -109,6 +110,21 @@ public class CagCommerceClient {
             trimmed = trimmed.substring(7).trim();
         }
         return trimmed;
+    }
+
+    /** Hybris OCC access tokens are compact JWS (three segments). CIAM/opaque values are not. */
+    public static boolean looksLikeJwt(String token) {
+        String raw = bearer(token);
+        if (!StringUtils.hasText(raw) || raw.length() < 20) {
+            return false;
+        }
+        int dots = 0;
+        for (int i = 0; i < raw.length(); i++) {
+            if (raw.charAt(i) == '.') {
+                dots++;
+            }
+        }
+        return dots == 2 && !raw.startsWith(".") && !raw.endsWith(".") && !raw.contains("..");
     }
 
     public JsonNode ciamToken(CommerceProperties.Target target, String appToken, String code) {
@@ -244,6 +260,27 @@ public class CagCommerceClient {
         return node;
     }
 
+    public static boolean html404(CommerceException ex) {
+        String message = ex == null || ex.getMessage() == null ? "" : ex.getMessage();
+        if (leadingStatus(message) != 404) {
+            return false;
+        }
+        return htmlErrorPage(message) || message.contains("OCC path not found") || message.contains("Tomcat HTML");
+    }
+
+    public JsonNode deals(CommerceProperties.Target target, String token, String tabs, String deliveryType) {
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, "/deals"))
+                .queryParam("lang", occLang(target));
+        if (StringUtils.hasText(tabs) && !"all".equalsIgnoreCase(tabs.trim())) {
+            builder.queryParam("tabs", tabs.trim());
+        }
+        String delivery = StringUtils.hasText(deliveryType) ? deliveryType.trim() : "HOMETRAVELLER";
+        builder.queryParam("deliveryType", delivery);
+        URI uri = builder.encode().build().toUri();
+        log.info("OCC deals {}", uri);
+        return read(get(uri, token));
+    }
+
     public JsonNode product(CommerceProperties.Target target, String token, String productCode, String fields) {
         String url = ws(target, "/products/" + encodePath(productCode))
                 + "?lang=" + encodeQuery(occLang(target))
@@ -256,14 +293,16 @@ public class CagCommerceClient {
     }
 
     public JsonNode createCart(CommerceProperties.Target target, String token, String userId, String referenceGuid) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts"))
-                .queryParam("fields", occFields(target, null))
-                .queryParam("lang", occLang(target));
-        if (StringUtils.hasText(referenceGuid)) {
-            builder.queryParam("referenceGuid", referenceGuid.trim());
-        }
-        URI uri = builder.encode().build().toUri();
-        return read(postJson(uri, token, Map.of()));
+        return withCartFieldsFallback(target, fields -> {
+            UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts"))
+                    .queryParam("fields", fields)
+                    .queryParam("lang", occLang(target));
+            if (StringUtils.hasText(referenceGuid)) {
+                builder.queryParam("referenceGuid", referenceGuid.trim());
+            }
+            URI uri = builder.encode().build().toUri();
+            return read(postJson(uri, token, Map.of()));
+        });
     }
 
     public boolean anonymousUser(String userId) {
@@ -311,14 +350,55 @@ public class CagCommerceClient {
     }
 
     public JsonNode getCart(CommerceProperties.Target target, String token, String userId, String cartId) {
-        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId))
-                .queryParam("fields", occFields(target, null))
-                .queryParam("lang", occLang(target))
-                .queryParam("refreshCart", "false")
-                .encode()
-                .build()
-                .toUri();
-        return read(get(uri, token));
+        return withCartFieldsFallback(target, fields -> {
+            URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId))
+                    .queryParam("fields", fields)
+                    .queryParam("lang", occLang(target))
+                    .queryParam("refreshCart", "false")
+                    .encode()
+                    .build()
+                    .toUri();
+            return read(get(uri, token));
+        });
+    }
+
+    private JsonNode withCartFieldsFallback(CommerceProperties.Target target, java.util.function.Function<String, JsonNode> call) {
+        String fields = occFields(target, null);
+        CommerceException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return call.apply(fields);
+            } catch (CommerceException ex) {
+                last = ex;
+                String next = cartFieldsFallback(fields, ex);
+                if (next == null) {
+                    throw ex;
+                }
+                log.warn("OCC cart fields {} not supported on this Hybris ({}), retrying {}", fields, shortError(ex), next);
+                fields = next;
+            }
+        }
+        throw last;
+    }
+
+    static String cartFieldsFallback(String fields, CommerceException ex) {
+        if (!missingTypeAttribute(ex)) {
+            return null;
+        }
+        String current = fields == null ? "" : fields.trim();
+        if (current.isEmpty() || "FULL".equalsIgnoreCase(current) || current.toUpperCase(Locale.ROOT).contains("FULL")
+                || current.toLowerCase(Locale.ROOT).contains("voucherdeal")) {
+            return "DEFAULT";
+        }
+        if ("DEFAULT".equalsIgnoreCase(current)) {
+            return "BASIC";
+        }
+        return null;
+    }
+
+    static boolean missingTypeAttribute(CommerceException ex) {
+        String message = ex == null || ex.getMessage() == null ? "" : ex.getMessage();
+        return message.contains("JaloSystemError") && message.contains("no attribute ");
     }
 
     public JsonNode getAllTotalUnitCount(CommerceProperties.Target target, String token, String userId, String cartId) {
@@ -642,6 +722,39 @@ public class CagCommerceClient {
         return read(postJson(uri, token, Map.of("selectedEntries", selectedEntries == null ? List.of() : selectedEntries)));
     }
 
+    public JsonNode voucherDeals(CommerceProperties.Target target, String token, String userId, String cartId) {
+        return voucherDeals(target, token, userId, cartId, null, null);
+    }
+
+    public JsonNode voucherDeals(CommerceProperties.Target target, String token, String userId, String cartId,
+                                 Integer pageSize, Integer currentPage) {
+        int size = occPageSize(pageSize);
+        int page = occPage(currentPage);
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/voucherdeals"))
+                .queryParam("lang", occLang(target))
+                .queryParam("pageSize", size)
+                .queryParam("currentPage", page)
+                .encode()
+                .build()
+                .toUri();
+        log.info("OCC voucherdeals {}", uri);
+        return read(get(uri, token));
+    }
+
+    static int occPageSize(Integer pageSize) {
+        if (pageSize == null || pageSize < 1) {
+            return 20;
+        }
+        return Math.min(pageSize, 1000);
+    }
+
+    static int occPage(Integer currentPage) {
+        if (currentPage == null || currentPage < 0) {
+            return 0;
+        }
+        return currentPage;
+    }
+
     public JsonNode applyVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
         URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/vouchers"))
                 .queryParam("voucherId", voucherId)
@@ -952,29 +1065,59 @@ public class CagCommerceClient {
     }
 
     public JsonNode orders(CommerceProperties.Target target, String token, String userId, int maxPages, String fields) {
+        return pagedUserOrders(target, token, userId, "/orders", maxPages, fields);
+    }
+
+    /**
+     * OCC {@code OrdersController.getActiveOrders}: GET /users/{uid}/active-orders
+     * (not {@code /users/{uid}/orders}).
+     */
+    public JsonNode activeOrders(CommerceProperties.Target target, String token, String userId) {
+        return pagedUserOrders(target, token, userId, "/active-orders", 10, "DEFAULT");
+    }
+
+    private JsonNode pagedUserOrders(
+            CommerceProperties.Target target,
+            String token,
+            String userId,
+            String path,
+            int maxPages,
+            String fields) {
         ObjectNode combined = objectMapper.createObjectNode();
         ArrayNode all = combined.putArray("orders");
         int page = 0;
         int totalPages = 1;
         int pages = Math.max(1, maxPages);
         do {
-            URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/orders"))
+            URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + path))
                     .queryParam("fields", occFields(target, fields))
+                    .queryParam("lang", occLang(target))
                     .queryParam("pageSize", "50")
                     .queryParam("currentPage", String.valueOf(page))
                     .encode()
                     .build()
                     .toUri();
+            log.info("OCC GET {}", uri);
             JsonNode chunk;
             try {
                 chunk = read(get(uri, token));
             } catch (CommerceException ex) {
-                log.warn("OCC orders page {} failed, returning {} already loaded: {}", page, all.size(), ex.getMessage());
+                if (page == 0) {
+                    throw ex;
+                }
+                log.warn("OCC {} page {} failed, returning {} already loaded: {}", path, page, all.size(), ex.getMessage());
                 break;
+            }
+            if (page == 0) {
+                combined.put("occPath", users(userId) + path);
+                combined.put("occUrl", String.valueOf(uri));
             }
             JsonNode list = chunk.path("orders");
             if (!list.isArray()) {
                 list = chunk.path("orderHistoryList").path("orders");
+            }
+            if (!list.isArray()) {
+                list = chunk.path("orderList");
             }
             if (list.isArray()) {
                 for (JsonNode order : list) {
@@ -985,7 +1128,11 @@ public class CagCommerceClient {
             if (pagination.isMissingNode()) {
                 pagination = chunk.path("orderHistoryList").path("pagination");
             }
-            totalPages = Math.max(1, pagination.path("totalPages").asInt(1));
+            int pagesFromOcc = pagination.path("totalPages").asInt(0);
+            if (pagesFromOcc <= 0) {
+                pagesFromOcc = pagination.path("numberOfPages").asInt(1);
+            }
+            totalPages = Math.max(1, pagesFromOcc);
             page++;
         } while (page < totalPages && page < pages);
         combined.put("totalResults", all.size());
@@ -1332,8 +1479,8 @@ public class CagCommerceClient {
         if (text == null) {
             return false;
         }
-        String lower = text.toLowerCase().trim();
-        return lower.startsWith("<!doctype html") || lower.startsWith("<html");
+        String lower = text.toLowerCase();
+        return lower.contains("<!doctype html") || lower.contains("<html");
     }
 
     static String shortError(CommerceException ex) {
@@ -1345,10 +1492,19 @@ public class CagCommerceClient {
             return "OCC call failed";
         }
         int status = leadingStatus(text);
-        if (cloudForbidden(text) || htmlErrorPage(text) || (status == 403 && text.contains("<"))) {
+        if (htmlErrorPage(text) && status == 404) {
+            return "404 OCC path not found. The host returned Tomcat HTML, not Hybris OCC JSON. "
+                    + "Header env is hitting a server without cagcommercewebservices "
+                    + "(Local Hybris :9002). Switch to DEV/SIT or start OCC on this machine.";
+        }
+        if (cloudForbidden(text) || (htmlErrorPage(text) && (status == 403 || status == 0))
+                || (status == 403 && text.contains("<"))) {
             return status + " SAP Commerce Cloud blocked the OCC token call. "
                     + "This is a CCv2 edge/WAF forbidden page, not invalid_client. "
                     + "Switch the hub header to Local Hybris, or use a network CCv2 allows.";
+        }
+        if (htmlErrorPage(text)) {
+            return status + " OCC returned an HTML error page instead of JSON.";
         }
         String compact = text.replaceAll("\\s+", " ").trim();
         return compact.length() > 280 ? compact.substring(0, 280) + "…" : compact;

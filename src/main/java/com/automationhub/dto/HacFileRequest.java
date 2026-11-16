@@ -20,8 +20,16 @@ public class HacFileRequest {
     private boolean includeMerchantSales = true;
     private boolean includeReturnXml = true;
     private boolean includeReturnTxt = true;
+    private boolean includeReturnCdi = true;
     private boolean includeShopTogether = true;
+    private boolean includeShopTogetherRefund = true;
     private boolean includeCustomerFile;
+    private String txtFromDate;
+    private String txtToDate;
+    private String cdiFromDate;
+    private String cdiToDate;
+    private String masterFromDate;
+    private String masterToDate;
     private boolean generateIfMissing;
     private boolean forceGenerate;
     private boolean printContent = true;

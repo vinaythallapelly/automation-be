@@ -70,6 +70,22 @@ public final class OccCartUnitCount {
         return null;
     }
 
+    public static Bag firstShopTogether(JsonNode body) {
+        Bag empty = null;
+        for (Bag bag : bags(body)) {
+            if (!bag.shopTogether() || !StringUtils.hasText(bag.cartId())) {
+                continue;
+            }
+            if (bag.count() > 0) {
+                return bag;
+            }
+            if (empty == null) {
+                empty = bag;
+            }
+        }
+        return empty;
+    }
+
     public static Bag bagForMode(JsonNode body, String travelMode, boolean shopTogether) {
         if (!StringUtils.hasText(travelMode)) {
             return null;

@@ -14,6 +14,10 @@ public class CommerceRequest {
     private String userId;
     private String cartId;
     private String query;
+    /** OCC {@code GET /deals?tabs=} filter: platform, seller, brands, partners, foryou. Blank = all. */
+    private String tabs;
+    /** OCC {@code GET /deals?deliveryType=} e.g. HOMETRAVELLER. */
+    private String deliveryType;
     private Integer currentPage;
     private Integer pageSize;
     private String productCode;

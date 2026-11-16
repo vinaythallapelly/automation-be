@@ -1,12 +1,16 @@
 package com.automationhub.dto;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Getter
 @Setter
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class EnvironmentResponse {
 
     private String id;
@@ -20,4 +24,6 @@ public class EnvironmentResponse {
     private String description;
     private boolean active;
     private boolean wechatEnabled;
+    /** True when this row was added from the Environments page, not application.properties. */
+    private boolean custom;
 }

@@ -1,5 +1,6 @@
 package com.automationhub.config;
 
+import com.automationhub.commerce.OccHost;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -51,16 +52,20 @@ public class CommerceProperties {
         private String site = "cag";
         private String wsPath = "cagcommercewebservices/v2/cag";
         private String hacUrl;
+        private String storefrontUrl;
+        private String backofficeUrl;
     }
 
     public Target require(String env) {
         if (env == null || env.isBlank()) {
             throw new RuntimeException("Commerce env is required (local, uat, sit, localhost)");
         }
-        Target target = targets.get(env.trim().toLowerCase());
+        String key = env.trim().toLowerCase();
+        Target target = targets.get(key);
         if (target == null) {
             throw new RuntimeException("Unknown commerce env: " + env + ". Known: " + targets.keySet());
         }
+        OccHost.apply(key, target);
         return target;
     }
 

@@ -17,7 +17,9 @@ import de.hybris.platform.core.model.user.CustomerModel
 import de.hybris.platform.ordersplitting.model.ConsignmentModel
 import de.hybris.platform.returns.model.ReturnRequestModel
 import de.hybris.platform.search.restriction.SearchRestrictionService
+import de.hybris.platform.servicelayer.model.ModelService
 import de.hybris.platform.servicelayer.search.FlexibleSearchQuery
+import de.hybris.platform.servicelayer.search.FlexibleSearchService
 import de.hybris.platform.servicelayer.time.TimeService
 import groovy.transform.Field
 import org.apache.commons.collections4.CollectionUtils
@@ -36,12 +38,17 @@ import java.util.Calendar
 // ======================== INPUT ========================
 @Field String ORDER_CODE = "__ORDER_CODE__"
 @Field boolean GENERATE_IF_MISSING = __GENERATE_IF_MISSING__
+@Field boolean INCLUDE_CDI = __INCLUDE_CDI__
+@Field boolean INCLUDE_REFUND_CDI = __INCLUDE_REFUND_CDI__
 @Field boolean INCLUDE_SHOP_TOGETHER = __INCLUDE_SHOP_TOGETHER__
+@Field boolean INCLUDE_SHOP_TOGETHER_REFUND = __INCLUDE_SHOP_TOGETHER_REFUND__
 @Field boolean INCLUDE_CUSTOMER_FILE = __INCLUDE_CUSTOMER_FILE__
 @Field boolean PRINT_CONTENT = __PRINT_CONTENT__
 @Field int MAX_PRINT_CHARS = __MAX_PRINT_CHARS__
 @Field int SEARCH_DAYS_AFTER = __SEARCH_DAYS_AFTER__
 @Field int GENERATE_WAIT_SECONDS = __GENERATE_WAIT_SECONDS__
+@Field String CDI_FROM_DATE = "__CDI_FROM_DATE__"
+@Field String CDI_TO_DATE = "__CDI_TO_DATE__"
 // =======================================================
 
 @Field IntegrationDataService integrationDataService = spring.getBean("integrationDataService")
@@ -50,6 +57,8 @@ import java.util.Calendar
 @Field S3StorageServiceFactory s3StorageServiceFactory = spring.getBean("s3StorageServiceFactory")
 @Field SearchRestrictionService searchRestrictionService = spring.getBean("searchRestrictionService")
 @Field TimeService timeService = spring.getBean("timeService")
+@Field ModelService modelService = spring.getBean("modelService")
+@Field FlexibleSearchService flexibleSearchService = spring.getBean("flexibleSearchService")
 @Field List<String> report = []
 @Field Set dumpTokens = [] as Set
 
@@ -70,59 +79,80 @@ println "==================== SUMMARY ===================="
 report.each { println it }
 
 void runForOrder(String orderCode) {
-    if (StringUtils.isBlank(orderCode) || "PUT_ORDER_CODE_HERE".equals(orderCode)) {
-        throw new IllegalArgumentException("Set ORDER_CODE at the top of the script")
+    boolean hasOrder = StringUtils.isNotBlank(orderCode) && !"PUT_ORDER_CODE_HERE".equals(orderCode)
+    OrderModel order = null
+    Set<String> consignmentCodes = [] as Set
+    Set<String> consignmentPks = [] as Set
+    List<ReturnRequestModel> returns = []
+    boolean weShop = false
+    if (hasOrder) {
+        order = findOrder(orderCode)
+        if (order == null) {
+            throw new IllegalArgumentException("Order not found: " + orderCode)
+        }
+        List<ConsignmentModel> consignments = order.consignments == null ? [] : new ArrayList<>(order.consignments)
+        consignmentCodes = consignments.collect { it.code } as Set
+        consignmentPks = consignments.collect { it.pk.toString() } as Set
+        returns = findReturnRequests(order)
+        weShop = Boolean.TRUE.equals(order.weShop)
+        logLine("Order: ${order.code}  pk=${order.pk}  created=${order.creationtime}  fraudulent=${order.fraudulent}  weShop=${order.weShop}")
+        logLine("Consignment codes (CDI SalesOrderNumber): ${consignmentCodes}")
+        logLine("Return requests: ${returns.collect { it.code + '/' + it.xmlGeneratedDate }}")
+        if (Boolean.TRUE.equals(order.fraudulent)) {
+            logLine("WARNING: fraudulent orders are excluded from CDI extracts")
+        }
+    } else {
+        logLine("No ORDER_CODE. Date-range CDI (all files in From/To).")
     }
-    OrderModel order = findOrder(orderCode)
-    if (order == null) {
-        throw new IllegalArgumentException("Order not found: " + orderCode)
+    Date searchFrom = parseDay(CDI_FROM_DATE) ?: (order != null
+            ? ((order.consignments ?: []).collect { it.creationtime }.findAll { it != null }.min() ?: order.creationtime)
+            : DateUtils.addDays(timeService.currentTime, -SEARCH_DAYS_AFTER))
+    Date searchTo = parseDay(CDI_TO_DATE)
+    logLine("CDI date range: ${searchFrom} -> ${searchTo ?: "now / +" + SEARCH_DAYS_AFTER + " days"}")
+    Set<String> orderTokens = (consignmentCodes + consignmentPks) as Set
+    List<Map> targets = []
+    if (INCLUDE_CDI) {
+        targets.add([label: "SALES CDI", integrationCode: "salesDataExport", tokens: orderTokens, skip: false, skipReason: null])
     }
-    List<ConsignmentModel> consignments = order.consignments == null ? [] : new ArrayList<>(order.consignments)
-    Set<String> consignmentCodes = consignments.collect { it.code } as Set
-    Set<String> consignmentPks = consignments.collect { it.pk.toString() } as Set
-    Date searchFrom = consignments.collect { it.creationtime }.findAll { it != null }.min() ?: order.creationtime
-    List<ReturnRequestModel> returns = findReturnRequests(order)
-    boolean weShop = Boolean.TRUE.equals(order.weShop)
-    logLine("Order: ${order.code}  pk=${order.pk}  created=${order.creationtime}  fraudulent=${order.fraudulent}  weShop=${order.weShop}")
-    logLine("Consignment codes (CDI SalesOrderNumber): ${consignmentCodes}")
-    logLine("Return requests: ${returns.collect { it.code + '/' + it.xmlGeneratedDate }}")
-    if (Boolean.TRUE.equals(order.fraudulent)) {
-        logLine("WARNING: fraudulent orders are excluded from CDI extracts")
+    if (INCLUDE_REFUND_CDI) {
+        targets.add([label: "REFUND CDI", integrationCode: "refundDataExport", tokens: orderTokens,
+                     skip: hasOrder && CollectionUtils.isEmpty(returns), skipReason: "No ReturnRequest. Refund CDI is only for cancel/refund."])
     }
-    List<Map> targets = [
-            [label: "SALES CDI", integrationCode: "salesDataExport", tokens: (consignmentCodes + consignmentPks) as Set, skip: false, skipReason: null],
-            [label: "REFUND CDI", integrationCode: "refundDataExport", tokens: (consignmentCodes + consignmentPks) as Set,
-             skip: CollectionUtils.isEmpty(returns), skipReason: "No ReturnRequest. Refund CDI is only for cancel/refund."]
-    ]
+    String weShopSkip = weShop ? null : "order.weShop is not true"
     if (INCLUDE_SHOP_TOGETHER) {
-        String weShopSkip = weShop ? null : "order.weShop is not true"
         targets.add([label: "SHOP TOGETHER SALES CDI", integrationCode: "salesShopTogetherDataExport",
-                     tokens: (consignmentCodes + consignmentPks) as Set, skip: !weShop, skipReason: weShopSkip])
+                     tokens: orderTokens, skip: hasOrder && !weShop, skipReason: weShopSkip])
+    }
+    if (INCLUDE_SHOP_TOGETHER_REFUND) {
         targets.add([label: "SHOP TOGETHER REFUND CDI", integrationCode: "refundShopTogetherDataExport",
-                     tokens: (consignmentCodes + consignmentPks) as Set,
-                     skip: !weShop || CollectionUtils.isEmpty(returns),
+                     tokens: orderTokens,
+                     skip: hasOrder && (!weShop || CollectionUtils.isEmpty(returns)),
                      skipReason: !weShop ? weShopSkip : "No ReturnRequest. Refund CDI is only for cancel/refund."])
     }
-    if (INCLUDE_CUSTOMER_FILE && order.user instanceof CustomerModel) {
-        CustomerModel customer = (CustomerModel) order.user
-        Set<String> customerTokens = [customer.uid, customer.customerID, customer.contactEmail].findAll { StringUtils.isNotBlank(it) } as Set
-        targets.add([label: "CUSTOMER CDI", integrationCode: "customerDataExport", tokens: customerTokens, skip: false, skipReason: null])
-        logLine("Customer search tokens: ${customerTokens}")
+    if (INCLUDE_CUSTOMER_FILE) {
+        if (order != null && order.user instanceof CustomerModel) {
+            CustomerModel customer = (CustomerModel) order.user
+            Set<String> customerTokens = [customer.uid, customer.customerID, customer.contactEmail].findAll { StringUtils.isNotBlank(it) } as Set
+            targets.add([label: "CUSTOMER CDI", integrationCode: "customerDataExport", tokens: customerTokens, skip: false, skipReason: null])
+            logLine("Customer search tokens: ${customerTokens}")
+        } else if (order == null) {
+            logLine("Customer CDI skipped: ORDER_CODE is required to resolve the customer.")
+        }
     }
     targets.each { Map target ->
         processCdiTarget(order, target.label as String, target.integrationCode as String,
-                target.tokens as Set, searchFrom, Boolean.TRUE.equals(target.skip), target.skipReason as String)
+                target.tokens as Set, searchFrom, searchTo, Boolean.TRUE.equals(target.skip), target.skipReason as String)
     }
 }
 
 void processCdiTarget(OrderModel order, String label, String integrationCode, Set<String> tokens, Date searchFrom,
-                      boolean skipGenerate, String skipReason) {
+                      Date searchTo, boolean skipGenerate, String skipReason) {
     logLine("")
     logLine("----- ${label} (${integrationCode}) -----")
     dumpTokens = tokens ?: ([] as Set)
-    if (CollectionUtils.isEmpty(tokens)) {
-        logLine("No search tokens. Skipped.")
-        return
+    boolean matchAllInRange = CollectionUtils.isEmpty(tokens)
+    if (matchAllInRange) {
+        logLine("No order tokens. Listing CDI files in the date range.")
     }
     BatchFileIntegrationModel integration
     try {
@@ -134,18 +164,18 @@ void processCdiTarget(OrderModel order, String label, String integrationCode, Se
     Map loc = s3Location(integration)
     logLine("S3 bucket=${loc.bucket} folder=${loc.folder}")
     logLine("Current dateRangeJob=${integration.dateRangeJob} fromDate=${integration.fromDate} toDate=${integration.toDate}")
-    List<Map> hits = findInHistoryAndS3(integrationCode, loc, tokens, searchFrom, false)
+    List<Map> hits = findInHistoryAndS3(integrationCode, loc, tokens, searchFrom, searchTo, false)
     if (hits.isEmpty()) {
-        hits.addAll(findByListingS3(loc, integration.fileName, tokens, searchFrom))
+        hits.addAll(findByListingS3(loc, integration.fileName, tokens, searchFrom, searchTo))
     }
     if (hits.isEmpty() && skipGenerate) {
         logLine("Not found. Generate skipped: ${skipReason}")
     } else if (hits.isEmpty() && GENERATE_IF_MISSING) {
         Date started = timeService.currentTime
-        if (runDateRangeExtract(order, integration, searchFrom, started)) {
-            hits = findInHistoryAndS3(integrationCode, loc, tokens, started, true)
+        if (runDateRangeExtract(order, integration, searchFrom, searchTo, started)) {
+            hits = findInHistoryAndS3(integrationCode, loc, tokens, started, searchTo, true)
             if (hits.isEmpty()) {
-                hits.addAll(findByListingS3(loc, integration.fileName, tokens, started))
+                hits.addAll(findByListingS3(loc, integration.fileName, tokens, started, searchTo))
             }
             if (hits.isEmpty()) {
                 logLine("Job ran but this order was not in the new file.")
@@ -157,15 +187,17 @@ void processCdiTarget(OrderModel order, String label, String integrationCode, Se
     hits.unique { it.key }.each { printLocation(label, it) }
 }
 
-boolean runDateRangeExtract(OrderModel order, BatchFileIntegrationModel integration, Date searchFrom, Date started) {
+boolean runDateRangeExtract(OrderModel order, BatchFileIntegrationModel integration, Date searchFrom, Date searchTo, Date started) {
     Map snapshot = snapshotIntegration(integration)
     Date fromDate = DateUtils.truncate(searchFrom, Calendar.DAY_OF_MONTH)
-    Date toDate = DateUtils.addMinutes(timeService.currentTime, 5)
+    Date toDate = searchTo != null ? endOfDay(searchTo) : DateUtils.addMinutes(timeService.currentTime, 5)
     logLine("Not found. Running date-range extract fromDate=${fromDate} toDate=${toDate}")
     boolean startedJob = false
     try {
         applyDateRange(integration, true, fromDate, toDate)
-        fileTransmissionService.createFile(integration.integrationCode, order.store, order.language)
+        def store = order?.store ?: spring.getBean("baseStoreService").getBaseStoreForUid("cag")
+        def language = order?.language ?: store?.defaultLanguage
+        fileTransmissionService.createFile(integration.integrationCode, store, language)
         startedJob = true
         waitForNewDelta(integration.integrationCode, started)
         return true
@@ -217,9 +249,9 @@ void restoreIntegration(BatchFileIntegrationModel integration, Map snapshot) {
     }
 }
 
-List<Map> findInHistoryAndS3(String integrationCode, Map loc, Set<String> tokens, Date searchFrom, boolean exactFrom) {
+List<Map> findInHistoryAndS3(String integrationCode, Map loc, Set<String> tokens, Date searchFrom, Date searchTo, boolean exactFrom) {
     List<Map> hits = []
-    findDeltaFiles(integrationCode, searchFrom, exactFrom).each { IntegrationDeltaHistoryModel history ->
+    findDeltaFiles(integrationCode, searchFrom, searchTo, exactFrom).each { IntegrationDeltaHistoryModel history ->
         if (StringUtils.isBlank(history.fileName)) {
             return
         }
@@ -232,24 +264,21 @@ List<Map> findInHistoryAndS3(String integrationCode, Map loc, Set<String> tokens
             logLine("History file missing on S3: ${fileLoc.key}")
             return
         }
-        if (csvContainsToken(fileLoc, tokens)) {
+        if (matchesTokens(fileLoc, tokens)) {
             fileLoc.existsOnS3 = true
             hits.add(fileLoc)
         }
     }
-    return hits
+    return capHits(hits, tokens)
 }
 
-List<Map> findByListingS3(Map loc, String filePrefix, Set<String> tokens, Date searchFrom) {
+List<Map> findByListingS3(Map loc, String filePrefix, Set<String> tokens, Date searchFrom, Date searchTo) {
     List<Map> hits = []
     AmazonS3 client = s3Client(loc)
     if (client == null || StringUtils.isBlank(loc.bucket)) {
         return hits
     }
-    Set<String> datePrefixes = []
-    for (int i = 0; i <= SEARCH_DAYS_AFTER; i++) {
-        datePrefixes.add(new SimpleDateFormat("yyyyMMdd").format(DateUtils.addDays(searchFrom, i)))
-    }
+    Set<String> datePrefixes = cdiDatePrefixes(searchFrom, searchTo)
     String listPrefix = joinKey(loc.folder as String, StringUtils.defaultString(filePrefix))
     ObjectListing listing = client.listObjects(loc.bucket as String, listPrefix)
     while (true) {
@@ -262,7 +291,7 @@ List<Map> findByListingS3(Map loc, String filePrefix, Set<String> tokens, Date s
             fileLoc.fileName = key.contains("/") ? key.substring(key.lastIndexOf("/") + 1) : key
             fileLoc.key = key
             fileLoc.source = "S3 list match on ${filePrefix}"
-            if (csvContainsToken(fileLoc, tokens)) {
+            if (matchesTokens(fileLoc, tokens)) {
                 fileLoc.existsOnS3 = true
                 hits.add(fileLoc)
             }
@@ -272,7 +301,22 @@ List<Map> findByListingS3(Map loc, String filePrefix, Set<String> tokens, Date s
         }
         listing = client.listNextBatchOfObjects(listing)
     }
-    return hits
+    return capHits(hits, tokens)
+}
+
+boolean matchesTokens(Map loc, Set<String> tokens) {
+    if (CollectionUtils.isEmpty(tokens)) {
+        return true
+    }
+    return csvContainsToken(loc, tokens)
+}
+
+List<Map> capHits(List<Map> hits, Set<String> tokens) {
+    if (!CollectionUtils.isEmpty(tokens) || hits.size() <= 40) {
+        return hits
+    }
+    logLine("Date-range matched ${hits.size()} files; keeping the first 40.")
+    return new ArrayList(hits.subList(0, 40))
 }
 
 boolean csvContainsToken(Map loc, Set<String> tokens) {
@@ -303,24 +347,26 @@ boolean lineContainsToken(String line, String token) {
     return line.contains(token)
 }
 
-List<IntegrationDeltaHistoryModel> findDeltaFiles(String integrationCode, Date searchFrom, boolean exactFrom) {
+List<IntegrationDeltaHistoryModel> findDeltaFiles(String integrationCode, Date searchFrom, Date searchTo, boolean exactFrom) {
     String query = """
         SELECT {h.pk}
         FROM {IntegrationDeltaHistory AS h JOIN Integration AS i ON {h.integration}={i.pk}}
         WHERE {i.integrationCode} = ?code
           AND {h.creationtime} >= ?fromDate
+          AND {h.creationtime} <= ?toDate
         ORDER BY {h.creationtime} DESC
     """
     FlexibleSearchQuery fQuery = new FlexibleSearchQuery(query)
     fQuery.addQueryParameter("code", integrationCode)
     fQuery.addQueryParameter("fromDate", exactFrom ? searchFrom : DateUtils.addDays(searchFrom, -1))
+    fQuery.addQueryParameter("toDate", searchTo != null ? endOfDay(searchTo) : DateUtils.addDays(timeService.currentTime, 1))
     return flexibleSearchService.search(fQuery).result
 }
 
 void waitForNewDelta(String integrationCode, Date started) {
     long deadline = System.currentTimeMillis() + (GENERATE_WAIT_SECONDS * 1000L)
     while (System.currentTimeMillis() < deadline) {
-        List<IntegrationDeltaHistoryModel> latest = findDeltaFiles(integrationCode, started, true)
+        List<IntegrationDeltaHistoryModel> latest = findDeltaFiles(integrationCode, started, null, true)
         if (CollectionUtils.isNotEmpty(latest)) {
             logLine("New IntegrationDeltaHistory found: ${latest[0].fileName} status=${latest[0].status?.code}")
             waitUntilNotProgress(integrationCode)
@@ -445,6 +491,35 @@ List<ReturnRequestModel> findReturnRequests(OrderModel order) {
     FlexibleSearchQuery query = new FlexibleSearchQuery("SELECT {pk} FROM {ReturnRequest} WHERE {order} = ?order")
     query.addQueryParameter("order", order)
     return flexibleSearchService.search(query).result
+}
+
+Set<String> cdiDatePrefixes(Date searchFrom, Date searchTo) {
+    Set<String> prefixes = [] as Set
+    SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd")
+    Date from = DateUtils.truncate(searchFrom ?: timeService.currentTime, Calendar.DAY_OF_MONTH)
+    Date to = searchTo != null ? DateUtils.truncate(searchTo, Calendar.DAY_OF_MONTH) : DateUtils.addDays(from, SEARCH_DAYS_AFTER)
+    Date cursor = from
+    int guard = 0
+    while (!cursor.after(to) && guard++ < 400) {
+        prefixes.add(format.format(cursor))
+        cursor = DateUtils.addDays(cursor, 1)
+    }
+    return prefixes
+}
+
+Date parseDay(String raw) {
+    if (StringUtils.isBlank(raw) || raw.contains("__")) {
+        return null
+    }
+    try {
+        return new SimpleDateFormat("yyyy-MM-dd").parse(raw.trim())
+    } catch (Exception ignored) {
+        return null
+    }
+}
+
+Date endOfDay(Date day) {
+    return DateUtils.addSeconds(DateUtils.addDays(DateUtils.truncate(day, Calendar.DAY_OF_MONTH), 1), -1)
 }
 
 String joinKey(String folder, String fileName) {

@@ -50,6 +50,7 @@ class OccCartUnitCountTest {
         assertEquals("tr", bag.cartId());
         assertEquals(5, bag.count());
         assertEquals("st", OccCartUnitCount.bagForMode(body, "TRAVELLER", true).cartId());
+        assertEquals("st", OccCartUnitCount.firstShopTogether(body).cartId());
     }
 
     @Test

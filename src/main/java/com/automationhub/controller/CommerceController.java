@@ -65,6 +65,11 @@ public class CommerceController {
         return json(commerceOpsService.search(request));
     }
 
+    @PostMapping("/deals")
+    public Object deals(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.deals(request == null ? new CommerceRequest() : request));
+    }
+
     @PostMapping("/products")
     public Object product(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.product(request));
@@ -113,6 +118,11 @@ public class CommerceController {
     @PostMapping("/carts/entries/wishlist/qty")
     public Object updateWishlistQty(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.updateWishlistQty(request));
+    }
+
+    @PostMapping("/carts/voucherdeals")
+    public Object voucherDeals(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.voucherDeals(request));
     }
 
     @PostMapping("/carts/vouchers")
@@ -228,6 +238,11 @@ public class CommerceController {
     @PostMapping("/orders/check")
     public Object checkOrder(@RequestBody CommerceRequest request) {
         return json(commerceOpsService.checkOrder(request));
+    }
+
+    @PostMapping({"/active-orders", "/orders/active"})
+    public Object activeOrders(@RequestBody CommerceRequest request) {
+        return json(commerceOpsService.activeOrders(request));
     }
 
     @PostMapping("/orders")
