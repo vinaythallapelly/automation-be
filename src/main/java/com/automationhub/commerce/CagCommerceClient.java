@@ -251,13 +251,7 @@ public class CagCommerceClient {
                 + "&query=" + encodeQuery(solrQuery)
                 + "&pageSize=" + size
                 + "&currentPage=" + page;
-        log.info("OCC search query={}", solrQuery);
-        log.info("OCC search {}", url);
-        JsonNode node = read(get(URI.create(url), token));
-        log.info("OCC search hits={} total={}",
-                node.path("products").size(),
-                node.path("pagination").path("totalResults").asInt(node.path("products").size()));
-        return node;
+        return read(get(URI.create(url), token));
     }
 
     public static boolean html404(CommerceException ex) {
@@ -277,7 +271,6 @@ public class CagCommerceClient {
         String delivery = StringUtils.hasText(deliveryType) ? deliveryType.trim() : "HOMETRAVELLER";
         builder.queryParam("deliveryType", delivery);
         URI uri = builder.encode().build().toUri();
-        log.info("OCC deals {}", uri);
         return read(get(uri, token));
     }
 
@@ -737,7 +730,6 @@ public class CagCommerceClient {
                 .encode()
                 .build()
                 .toUri();
-        log.info("OCC voucherdeals {}", uri);
         return read(get(uri, token));
     }
 
@@ -756,16 +748,31 @@ public class CagCommerceClient {
     }
 
     public JsonNode applyVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
-        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/vouchers"))
-                .queryParam("voucherId", voucherId)
-                .encode()
-                .build()
-                .toUri();
-        return read(postJson(uri, token, Map.of()));
+        return applyVoucher(target, token, userId, cartId, voucherId, false);
+    }
+
+    public JsonNode applyVoucher(CommerceProperties.Target target, String token, String userId, String cartId,
+                                 String voucherId, boolean voucherWallet) {
+        UriComponentsBuilder builder = UriComponentsBuilder
+                .fromUriString(ws(target, users(userId) + "/carts/" + cartId + "/vouchers"))
+                .queryParam("voucherId", voucherId);
+        if (voucherWallet) {
+            builder.queryParam("lang", occLang(target)).queryParam("voucherWallet", true);
+        }
+        return read(postJson(builder.encode().build().toUri(), token, Map.of()));
     }
 
     public void deleteVoucher(CommerceProperties.Target target, String token, String userId, String cartId, String voucherId) {
-        delete(URI.create(ws(target, users(userId) + "/carts/" + cartId + "/vouchers/" + voucherId)), token);
+        deleteVoucher(target, token, userId, cartId, voucherId, false);
+    }
+
+    public void deleteVoucher(CommerceProperties.Target target, String token, String userId, String cartId,
+                              String voucherId, boolean voucherWallet) {
+        String path = ws(target, users(userId) + "/carts/" + cartId + "/vouchers/" + voucherId);
+        if (voucherWallet) {
+            path = path + "?lang=" + occLang(target) + "&voucherWallet=true";
+        }
+        delete(URI.create(path), token);
     }
 
     public JsonNode rewardDetails(CommerceProperties.Target target, String token, String userId, String cartId) {
@@ -914,8 +921,6 @@ public class CagCommerceClient {
         if (!StringUtils.hasText(resolved)) {
             throw new CommerceException("No OAG scheduledDateString for " + number + " on " + day);
         }
-        log.info("OCC saveFlight type={} number={} day={} requested={} resolvedNumber={} resolved={}",
-                type, number, day, requested, resolvedNumber, resolved);
         String uri = ws(target, users(userId) + "/carts/" + cartId + "/saveFlight")
                 + "?flightNumber=" + encodePath(resolvedNumber)
                 + "&scheduledTime=" + encodePath(resolved)
@@ -1009,7 +1014,6 @@ public class CagCommerceClient {
     public JsonNode messageRelay(String invoiceId) {
         String base = trimSlash(commerceProperties.getMessageRelayUrl());
         String url = base + "?invoiceId=" + encodeQuery(invoiceId);
-        log.info("2C2P messageRelay {}", url);
         return read(get(URI.create(url), null));
     }
 
@@ -1097,7 +1101,6 @@ public class CagCommerceClient {
                     .encode()
                     .build()
                     .toUri();
-            log.info("OCC GET {}", uri);
             JsonNode chunk;
             try {
                 chunk = read(get(uri, token));
@@ -1165,20 +1168,17 @@ public class CagCommerceClient {
 
     public JsonNode middlewareCancel(CommerceProperties.Target target, String token, Object payload) {
         URI uri = URI.create(ws(target, "/middleware/orders/cancel"));
-        log.info("OCC POST {}", uri);
         return read(postJson(uri, token, payload == null ? Map.of() : payload));
     }
 
     public JsonNode middlewareRevise(CommerceProperties.Target target, String token, Object payload) {
         URI uri = URI.create(ws(target, "/middleware/orders/reviseorder"));
-        log.info("OCC POST {}", uri);
         return read(postJson(uri, token, payload == null ? Map.of() : payload));
     }
 
     /** Trusted client token ({@code client_credentials} / {@code cag_trusted_client}), not shopper JWT. */
     public JsonNode middlewareCreateMiraklOrder(CommerceProperties.Target target, String token, Object payload) {
         URI uri = URI.create(ws(target, "/middleware/orders/createmiraklorder"));
-        log.info("OCC POST {}", uri);
         return read(postJson(uri, token, payload == null ? Map.of() : payload));
     }
 

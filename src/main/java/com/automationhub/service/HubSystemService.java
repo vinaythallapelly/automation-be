@@ -198,7 +198,7 @@ public class HubSystemService {
         String backoffice = first(
                 target.getBackofficeUrl(),
                 uatEnv ? uat.getBackoffice().getUrl() : null,
-                "local".equals(id) ? "https://dev.ishopchangi.com/backoffice" : host + "/backoffice"
+                "local".equals(id) ? "https://localhost:9002/backoffice" : host + "/backoffice"
         );
         String name = StringUtils.hasText(target.getName()) ? target.getName() : id.toUpperCase(Locale.ROOT);
         EnvironmentOverrideStore.Override override = overrideStore.get(id);

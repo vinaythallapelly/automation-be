@@ -68,6 +68,5 @@ public class SqliteStatusConstraintMigrator implements ApplicationRunner {
             }
             st.execute("PRAGMA writable_schema=OFF");
         }
-        LOG.info("Added SKIPPED to {} status CHECK constraint", table);
     }
 }

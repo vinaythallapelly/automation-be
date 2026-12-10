@@ -24,6 +24,8 @@ public class CommerceRequest {
     private Long quantity;
     private Integer entryNumber;
     private String voucherId;
+    /** True when the code comes from the voucher wallet. Typed codes leave this unset. */
+    private Boolean voucherWallet;
     private Double redemptionValue;
     private String redemptionCycle;
     private String code;

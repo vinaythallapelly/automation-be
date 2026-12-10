@@ -12,11 +12,9 @@ import com.microsoft.playwright.Playwright;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HacGroovyRunner {
@@ -50,26 +48,18 @@ public class HacGroovyRunner {
     }
 
     public String execute(Run run) {
-        return withPage(run, (page, hacUrl, user, password, timeout) -> {
-            log.info("HAC groovy env={} hac={} commit={} headless={} timeout={}s",
-                    run.getEnv(), hacUrl, run.isCommit(), run.isHeadless(), timeout);
-            return hacActions.executeGroovy(page, run.getScript(), hacUrl, run.isCommit(), timeout, user, password);
-        });
+        return withPage(run, (page, hacUrl, user, password, timeout) ->
+                hacActions.executeGroovy(page, run.getScript(), hacUrl, run.isCommit(), timeout, user, password));
     }
 
     public String importImpex(Run run) {
-        return withPage(run, (page, hacUrl, user, password, timeout) -> {
-            log.info("HAC impex env={} hac={} codeExecution={} headless={} timeout={}s",
-                    run.getEnv(), hacUrl, run.isCommit(), run.isHeadless(), timeout);
-            return hacActions.importImpex(page, run.getScript(), hacUrl, run.isCommit(), user, password, timeout);
-        });
+        return withPage(run, (page, hacUrl, user, password, timeout) ->
+                hacActions.importImpex(page, run.getScript(), hacUrl, run.isCommit(), user, password, timeout));
     }
 
     public String flexibleSearch(Run run) {
-        return withPage(run, (page, hacUrl, user, password, timeout) -> {
-            log.info("HAC flexsearch env={} hac={} headless={}", run.getEnv(), hacUrl, run.isHeadless());
-            return hacActions.flexibleSearch(page, run.getScript(), hacUrl);
-        });
+        return withPage(run, (page, hacUrl, user, password, timeout) ->
+                hacActions.flexibleSearch(page, run.getScript(), hacUrl));
     }
 
     @FunctionalInterface
@@ -79,8 +69,17 @@ public class HacGroovyRunner {
 
     private String withPage(Run run, HacWork work) {
         String hacUrl = resolveHacUrl(run.getEnv(), run.getHacUrl());
-        String user = first(run.getUsername(), credentials.hacUser(null));
-        String password = first(run.getPassword(), credentials.hacPassword(null));
+        String[] defaults = defaultHacCreds(run.getEnv(), hacUrl);
+        String user = first(run.getUsername(), defaults[0], credentials.hacUser(null));
+        String password = first(run.getPassword(), defaults[1], credentials.hacPassword(null));
+        // Remote HAC never accepts local admin/nimda — correct mismatched FE defaults.
+        if (!isLocalHacHost(hacUrl) && "admin".equalsIgnoreCase(user)) {
+            user = defaults[0];
+            password = first(run.getPassword(), defaults[1], credentials.hacPassword(null));
+            if ("nimda".equals(password) || !StringUtils.hasText(run.getPassword())) {
+                password = defaults[1];
+            }
+        }
         int timeout = run.getTimeoutSeconds() < 30 ? 90 : run.getTimeoutSeconds();
         try (Playwright playwright = browserFactory.createPlaywright()) {
             Browser browser = browserFactory.launchBrowser(playwright, run.isHeadless(), uatProperties.getPlaywrightSlowMo());
@@ -114,6 +113,40 @@ public class HacGroovyRunner {
             return "";
         }
         return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /** Localhost HAC (or local env with no URL) → admin/nimda; remote → thallapelly.vinay. */
+    private String[] defaultHacCreds(String env, String hacUrl) {
+        boolean local = StringUtils.hasText(hacUrl) ? isLocalHacHost(hacUrl) : isLocalEnv(env);
+        if (local) {
+            return new String[]{"admin", "nimda"};
+        }
+        String remoteUser = first(uatProperties.getHac().getUsername(), "thallapelly.vinay");
+        String remotePass = first(uatProperties.getHac().getPassword(), "thallapelly.vinay");
+        return new String[]{remoteUser, remotePass};
+    }
+
+    private boolean isLocalEnv(String env) {
+        String key = env == null ? "" : env.trim().toLowerCase();
+        return key.isEmpty() || "local".equals(key) || "localhost".equals(key);
+    }
+
+    private boolean isLocalHacHost(String hacUrl) {
+        if (!StringUtils.hasText(hacUrl)) {
+            return false;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(hacUrl.trim());
+            String host = uri.getHost();
+            if (host == null) {
+                return hacUrl.toLowerCase().contains("localhost") || hacUrl.contains("127.0.0.1");
+            }
+            String h = host.toLowerCase();
+            return "localhost".equals(h) || "127.0.0.1".equals(h) || "::1".equals(h) || h.endsWith(".local");
+        } catch (Exception ex) {
+            String lower = hacUrl.toLowerCase();
+            return lower.contains("localhost") || lower.contains("127.0.0.1");
+        }
     }
 
     @Getter

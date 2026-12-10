@@ -423,9 +423,11 @@ AmazonS3 s3Client(Map loc) {
 }
 
 void printLocation(String kind, Map loc) {
-    logLine("${kind}: s3://${loc.bucket}/${loc.key}")
-    logLine("       file=${loc.fileName}  existsOnS3=${loc.existsOnS3}")
-    logLine("       source=${loc.source}")
+    String uri = "s3://${loc.bucket}/${loc.key}"
+    logLine("${kind}: ${uri}")
+    logLine("       bucket=${loc.bucket}  folder=${loc.folder}  file=${loc.fileName}")
+    logLine("       endpoint=${loc.endpoint}  existsOnS3=${loc.existsOnS3}  source=${loc.source}")
+    println "###S3_LOCATION### kind=${(kind ?: "FILE").replaceAll("\\s+", "_")} s3=${token(uri)} ${s3Attrs(loc, uri)}"
     dumpCdiExcerpt(kind, loc)
 }
 
@@ -454,13 +456,39 @@ void dumpCdiExcerpt(String kind, Map loc) {
             object.close()
         }
         String body = (header ? header + "\n" : "") + keep.join("\n")
-        emitFile(kind, loc.fileName as String, "s3://${loc.bucket}/${loc.key}", body)
+        emitFile(kind, loc.fileName as String, "s3://${loc.bucket}/${loc.key}", body, loc)
     } catch (Exception e) {
         logLine("Could not print ${kind} content: ${e.message}")
     }
 }
 
+String s3Attrs(Map loc, String s3) {
+    String bucket = loc?.bucket ?: ""
+    String folder = loc?.folder ?: ""
+    String key = loc?.key ?: ""
+    String endpoint = loc?.endpoint ?: ""
+    if (!bucket && s3?.startsWith("s3://")) {
+        String path = s3.substring(5)
+        int slash = path.indexOf("/")
+        bucket = slash < 0 ? path : path.substring(0, slash)
+        key = slash < 0 ? key : path.substring(slash + 1)
+    }
+    if (!folder && key && key.contains("/")) {
+        folder = key.substring(0, key.lastIndexOf("/"))
+    }
+    return "bucket=${token(bucket)} folder=${token(folder)} key=${token(key)} endpoint=${token(endpoint)} file=${token(loc?.fileName)}"
+}
+
+String token(Object value) {
+    String text = value == null ? "" : value.toString().trim().replace("\r", "").replace("\n", "")
+    return text.replace("%", "%25").replace(" ", "%20")
+}
+
 void emitFile(String kind, String name, String s3, String body) {
+    emitFile(kind, name, s3, body, [:])
+}
+
+void emitFile(String kind, String name, String s3, String body, Map loc) {
     String text = body ?: ""
     boolean truncated = text.length() > MAX_PRINT_CHARS
     if (truncated) {
@@ -471,11 +499,7 @@ void emitFile(String kind, String name, String s3, String body) {
     if (!rawName && s3) {
         rawName = s3.contains("/") ? s3.substring(s3.lastIndexOf("/") + 1) : s3
     }
-    String safeName = rawName.replaceAll("[\\r\\n]", "").replaceAll("\\s+", "_")
-    if (safeName.length() > 80) {
-        safeName = safeName.substring(0, 48) + "..." + safeName.substring(safeName.length() - 16)
-    }
-    println "###BEGIN_FILE### kind=${safeKind} name=${safeName} s3=${s3} truncated=${truncated} bytes=${text.length()}"
+    println "###BEGIN_FILE### kind=${safeKind} name=${token(rawName)} s3=${token(s3)} ${s3Attrs(loc ?: [:], s3)} truncated=${truncated} bytes=${text.length()}"
     println text
     println "###END_FILE###"
 }

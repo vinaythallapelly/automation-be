@@ -49,9 +49,6 @@ public class HacFileService {
         String hacUrl = hacGroovyRunner.resolveHacUrl(env(safe), safe.getHacUrl());
         int timeout = generate ? Math.max(safe.getGenerateWaitSeconds() + 90, 180) : 120;
         timeout = Math.min(timeout, 420);
-        log.info("HAC files run env={} order={} xml={} txt={} cdi={} master={} merchant={} generate={} commit={}",
-                env(safe), safe.getOrderCode(), safe.isIncludeXml(), safe.isIncludeTxt(), safe.isIncludeCdi(),
-                safe.isIncludeMasterSales(), safe.isIncludeMerchantSales(), generate, safe.isCommit());
         try {
             StringBuilder output = new StringBuilder();
             if (wantsLms(safe)) {

@@ -35,7 +35,6 @@ public class ScreenshotUtil {
             page.screenshot(new Page.ScreenshotOptions()
                     .setPath(dest)
                     .setFullPage(fullPage));
-            LOG.info("Saved screenshot {}", dest.toAbsolutePath());
             return relative;
         } catch (Exception ex) {
             LOG.warn("Screenshot failed for {}: {}", fileId, ex.getMessage());

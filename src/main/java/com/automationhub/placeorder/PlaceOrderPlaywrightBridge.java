@@ -12,7 +12,6 @@ import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import com.microsoft.playwright.options.WaitUntilState;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -27,7 +26,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PlaceOrderPlaywrightBridge {
@@ -192,7 +190,6 @@ public class PlaceOrderPlaywrightBridge {
     public String completeHostedPayment(SessionBrowser browser, String paymentUrl,
                                        PlaceOrderModels.SessionStatus session, String paymentType, String hubOrigin) {
         if (!StringUtils.hasText(paymentType) || "ATOME".equalsIgnoreCase(paymentType)) {
-            log.info("Atome hosted payment hubOrigin={}", hubOrigin);
             return completeAtomePayment(browser, paymentUrl, session);
         }
         Page page = browser.page;

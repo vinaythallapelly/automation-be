@@ -1,9 +1,10 @@
 package com.automationhub.controller;
 
 import com.automationhub.commerce.CommerceException;
-import com.automationhub.commerce.OccSearchQuery;
+import com.automationhub.dto.CommerceCiamPlaywrightRequest;
 import com.automationhub.dto.CommerceRequest;
 import com.automationhub.dto.CommerceTargetResponse;
+import com.automationhub.service.CommerceCiamPlaywrightService;
 import com.automationhub.service.CommerceOpsService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +25,7 @@ import java.util.Map;
 public class CommerceController {
 
     private final CommerceOpsService commerceOpsService;
+    private final CommerceCiamPlaywrightService commerceCiamPlaywrightService;
     private final ObjectMapper objectMapper;
 
     @GetMapping("/targets")
@@ -39,6 +41,12 @@ public class CommerceController {
     @PostMapping("/ciam")
     public Map<String, Object> ciam(@RequestBody CommerceRequest request) {
         return commerceOpsService.ciam(request);
+    }
+
+    /** Place-order style: Playwright CIAM email/password → OCC user session. */
+    @PostMapping("/ciam-playwright-login")
+    public Map<String, Object> ciamPlaywrightLogin(@RequestBody CommerceCiamPlaywrightRequest request) {
+        return commerceCiamPlaywrightService.login(request == null ? new CommerceCiamPlaywrightRequest() : request);
     }
 
     @PostMapping("/me")
@@ -58,10 +66,6 @@ public class CommerceController {
 
     @PostMapping("/search")
     public Object search(@RequestBody CommerceRequest request) {
-        log.info("hub search env={} fields={} query={}",
-                request.getEnv(),
-                request.getFields(),
-                OccSearchQuery.normalize(request.getQuery() == null ? "" : request.getQuery()));
         return json(commerceOpsService.search(request));
     }
 

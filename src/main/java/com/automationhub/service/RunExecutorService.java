@@ -51,7 +51,6 @@ public class RunExecutorService {
     private final UatProperties uatProperties;
 
     public void execute(Long runDbId) {
-        LOG.info("Executing run dbId={}", runDbId);
         TestRun run = testRunRepository.findById(runDbId)
                 .orElseThrow(() -> new RuntimeException("Run not found"));
         List<RunStep> steps = runStepRepository.findByRunIdOrderByExecutionOrderAsc(run.getRunId());
@@ -208,7 +207,6 @@ public class RunExecutorService {
                 if (video != null) {
                     Path dest = videoDir.resolve(pageKey + ".webm");
                     video.saveAs(dest);
-                    LOG.info("Saved video {}", dest.toAbsolutePath());
                 }
             } catch (Exception ex) {
                 LOG.warn("Could not save video for page {}: {}", pageKey, ex.getMessage());

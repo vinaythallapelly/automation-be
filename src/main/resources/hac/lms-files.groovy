@@ -103,7 +103,14 @@ void runForOrder(String orderCode) {
         logLine("No ORDER_CODE. Date-range TXT (all files in From/To).")
         logLine("TXT date range: ${blankTo(TXT_FROM_DATE, "today")} -> ${blankTo(TXT_TO_DATE, "+" + TXT_S3_SEARCH_DAYS + " days")}")
         if (INCLUDE_TXT || INCLUDE_RETURN_TXT) {
-            listTxtByDate(txtIntegration)
+            int listed = listTxtByDate(txtIntegration)
+            if (shouldGenerate(listed > 0)) {
+                logLine("Date-range TXT generate: GENERATE_IF_MISSING=${GENERATE_IF_MISSING} FORCE_GENERATE=${FORCE_GENERATE} listed=${listed}")
+                generateTxtForDateRange(txtIntegration)
+                listTxtByDate(txtIntegration)
+            } else if (listed == 0) {
+                logLine("No TXT files in that date range. Use Generate if missing (or Force generate) to create them from consignments in From/To.")
+            }
         }
         return
     }
@@ -465,7 +472,7 @@ Map resolveXmlS3Location(ShopModel shop, BatchFileIntegrationModel xmlIntegratio
     ]
 }
 
-void listTxtByDate(BatchFileIntegrationModel txtIntegration) {
+int listTxtByDate(BatchFileIntegrationModel txtIntegration) {
     Date from = parseDay(TXT_FROM_DATE) ?: timeService.currentTime
     List<Map> locs = resolveTxtFolders(null, txtIntegration)
     List<String> dateTokens = txtDateTokens(from)
@@ -515,7 +522,150 @@ void listTxtByDate(BatchFileIntegrationModel txtIntegration) {
         printLocation(loc.source?.toString()?.contains("refund") ? "REFUND TXT" : "TXT", loc)
     }
     if (hits.isEmpty()) {
-        logLine("No TXT files in that date range.")
+        logLine("No TXT files on S3 in that date range.")
+    }
+    return hits.size()
+}
+
+void generateTxtForDateRange(BatchFileIntegrationModel txtIntegration) {
+    Date from = parseDay(TXT_FROM_DATE)
+    Date to = parseDay(TXT_TO_DATE) ?: from
+    if (from == null) {
+        logLine("Date-range generate skipped: set TXT From date.")
+        return
+    }
+    Date fromDay = DateUtils.truncate(from, Calendar.DAY_OF_MONTH)
+    Date toExclusive = DateUtils.addDays(DateUtils.truncate(to, Calendar.DAY_OF_MONTH), 1)
+    logLine("Generating TXT from consignments/returns ${fromDay} -> ${toExclusive} (exclusive)")
+    if (INCLUDE_TXT) {
+        List<ConsignmentEntryModel> saleEntries = consignmentEntriesInRange(fromDay, toExclusive)
+        logLine("Sale entries with miraklOrderId + lmsReceiptNumber: ${saleEntries.size()}")
+        if (saleEntries.isEmpty()) {
+            logLine("TXT generate needs consignment entries in From/To with miraklOrderId and lmsReceiptNumber.")
+        } else {
+            generateSaleTxtByShop(saleEntries, txtIntegration)
+        }
+    }
+    if (INCLUDE_RETURN_TXT) {
+        List<ReturnEntryModel> refundEntries = returnEntriesInRange(fromDay, toExclusive)
+        logLine("Return entries with lmsRefundReceiptNumber: ${refundEntries.size()}")
+        if (refundEntries.isEmpty()) {
+            logLine("Refund TXT generate needs return entries in From/To with lmsRefundReceiptNumber.")
+        } else {
+            generateRefundTxtByShop(refundEntries, txtIntegration)
+        }
+    }
+}
+
+List<ConsignmentEntryModel> consignmentEntriesInRange(Date from, Date toExclusive) {
+    FlexibleSearchQuery query = new FlexibleSearchQuery("""
+        SELECT {ce.pk}
+        FROM {ConsignmentEntry AS ce}
+        WHERE {ce.creationtime} >= ?from AND {ce.creationtime} < ?to
+          AND {ce.miraklOrderId} IS NOT NULL AND {ce.lmsReceiptNumber} IS NOT NULL
+        ORDER BY {ce.creationtime} ASC
+    """)
+    query.addQueryParameter("from", from)
+    query.addQueryParameter("to", toExclusive)
+    query.setCount(200)
+    List<ConsignmentEntryModel> result = flexibleSearchService.search(query).result ?: []
+    return result.findAll { StringUtils.isNotBlank(it.miraklOrderId) && StringUtils.isNotBlank(it.lmsReceiptNumber) }
+}
+
+List<ReturnEntryModel> returnEntriesInRange(Date from, Date toExclusive) {
+    FlexibleSearchQuery query = new FlexibleSearchQuery("""
+        SELECT {re.pk}
+        FROM {ReturnEntry AS re JOIN ReturnRequest AS rr ON {re.returnRequest}={rr.pk}}
+        WHERE {rr.creationtime} >= ?from AND {rr.creationtime} < ?to
+          AND {re.lmsRefundReceiptNumber} IS NOT NULL
+        ORDER BY {rr.creationtime} ASC
+    """)
+    query.addQueryParameter("from", from)
+    query.addQueryParameter("to", toExclusive)
+    query.setCount(200)
+    List<ReturnEntryModel> result = flexibleSearchService.search(query).result ?: []
+    return result.findAll { StringUtils.isNotBlank(it.lmsRefundReceiptNumber) }
+}
+
+void generateSaleTxtByShop(List<ConsignmentEntryModel> entries, BatchFileIntegrationModel txtIntegration) {
+    Map groups = [:]
+    entries.each { ConsignmentEntryModel entry ->
+        ShopModel shop = CagOrderUtils.getShop(entry.orderEntry)
+        if (shop == null) {
+            return
+        }
+        Map group = groups[shop.id]
+        if (group == null) {
+            group = [shop: shop, entries: []]
+            groups[shop.id] = group
+        }
+        ((List) group.entries).add(entry)
+    }
+    if (groups.isEmpty()) {
+        logLine("TXT generate skipped: no shop on consignment entries")
+        return
+    }
+    groups.each { String shopId, Map group ->
+        ShopModel shop = group.shop as ShopModel
+        List<ConsignmentEntryModel> shopEntries = group.entries as List
+        OrderModel order = (OrderModel) shopEntries[0].orderEntry.order
+        logLine("Generating sale TXT shop=${shopId} entries=${shopEntries.size()} order=${order?.code}")
+        try {
+            List<Response> generated = generateTxt(order, shop, shopEntries, txtIntegration)
+            if (CollectionUtils.isEmpty(generated)) {
+                logLine("TXT generation returned no files for shop ${shopId}")
+            } else {
+                generated.each { Response response ->
+                    Map loc = locationFromResponse(response)
+                    loc.source = "GENERATED date-range"
+                    printLocation("TXT", loc)
+                }
+            }
+        } catch (Exception ex) {
+            logLine("TXT generate failed shop=${shopId}: ${ex.message}")
+            ex.printStackTrace(System.out)
+        }
+    }
+}
+
+void generateRefundTxtByShop(List<ReturnEntryModel> entries, BatchFileIntegrationModel txtIntegration) {
+    Map groups = [:]
+    entries.each { ReturnEntryModel entry ->
+        ShopModel shop = CagOrderUtils.getShop(entry.orderEntry)
+        if (shop == null) {
+            return
+        }
+        Map group = groups[shop.id]
+        if (group == null) {
+            group = [shop: shop, entries: []]
+            groups[shop.id] = group
+        }
+        ((List) group.entries).add(entry)
+    }
+    if (groups.isEmpty()) {
+        logLine("Refund TXT generate skipped: no shop on return entries")
+        return
+    }
+    groups.each { String shopId, Map group ->
+        ShopModel shop = group.shop as ShopModel
+        List<ReturnEntryModel> shopEntries = group.entries as List
+        OrderModel order = (OrderModel) shopEntries[0].orderEntry.order
+        logLine("Generating refund TXT shop=${shopId} entries=${shopEntries.size()} order=${order?.code}")
+        try {
+            List<Response> generated = generateReturnTxt(order, shop, shopEntries, txtIntegration)
+            if (CollectionUtils.isEmpty(generated)) {
+                logLine("Refund TXT generation returned no files for shop ${shopId}")
+            } else {
+                generated.each { Response response ->
+                    Map loc = locationFromResponse(response)
+                    loc.source = "GENERATED date-range"
+                    printLocation("REFUND TXT", loc)
+                }
+            }
+        } catch (Exception ex) {
+            logLine("Refund TXT generate failed shop=${shopId}: ${ex.message}")
+            ex.printStackTrace(System.out)
+        }
     }
 }
 
@@ -646,7 +796,8 @@ void printLocation(String kind, Map loc) {
     String uri = "s3://${loc.bucket}/${loc.key ?: ''}"
     logLine("${kind}: ${uri}")
     logLine("       bucket=${loc.bucket}  folder=${loc.folder}  file=${loc.fileName}")
-    logLine("       existsOnS3=${loc.existsOnS3}  source=${loc.source}")
+    logLine("       endpoint=${loc.endpoint}  existsOnS3=${loc.existsOnS3}  source=${loc.source}")
+    println "###S3_LOCATION### kind=${(kind ?: "FILE").replaceAll("\\s+", "_")} s3=${token(uri)} ${s3Attrs(loc, uri)}"
     dumpS3Content(kind, loc)
 }
 
@@ -666,13 +817,39 @@ void dumpS3Content(String kind, Map loc) {
         } finally {
             object.close()
         }
-        emitFile(kind, loc.fileName as String, "s3://${loc.bucket}/${loc.key}", body)
+        emitFile(kind, loc.fileName as String, "s3://${loc.bucket}/${loc.key}", body, loc)
     } catch (Exception e) {
         logLine("Could not print ${kind} content: ${e.message}")
     }
 }
 
+String s3Attrs(Map loc, String s3) {
+    String bucket = loc?.bucket ?: ""
+    String folder = loc?.folder ?: ""
+    String key = loc?.key ?: ""
+    String endpoint = loc?.endpoint ?: ""
+    if (!bucket && s3?.startsWith("s3://")) {
+        String path = s3.substring(5)
+        int slash = path.indexOf("/")
+        bucket = slash < 0 ? path : path.substring(0, slash)
+        key = slash < 0 ? key : path.substring(slash + 1)
+    }
+    if (!folder && key && key.contains("/")) {
+        folder = key.substring(0, key.lastIndexOf("/"))
+    }
+    return "bucket=${token(bucket)} folder=${token(folder)} key=${token(key)} endpoint=${token(endpoint)} file=${token(loc?.fileName)}"
+}
+
+String token(Object value) {
+    String text = value == null ? "" : value.toString().trim().replace("\r", "").replace("\n", "")
+    return text.replace("%", "%25").replace(" ", "%20")
+}
+
 void emitFile(String kind, String name, String s3, String body) {
+    emitFile(kind, name, s3, body, [:])
+}
+
+void emitFile(String kind, String name, String s3, String body, Map loc) {
     String text = body ?: ""
     boolean truncated = text.length() > MAX_PRINT_CHARS
     if (truncated) {
@@ -683,11 +860,7 @@ void emitFile(String kind, String name, String s3, String body) {
     if (!rawName && s3) {
         rawName = s3.contains("/") ? s3.substring(s3.lastIndexOf("/") + 1) : s3
     }
-    String safeName = rawName.replaceAll("[\\r\\n]", "").replaceAll("\\s+", "_")
-    if (safeName.length() > 80) {
-        safeName = safeName.substring(0, 48) + "..." + safeName.substring(safeName.length() - 16)
-    }
-    println "###BEGIN_FILE### kind=${safeKind} name=${safeName} s3=${s3} truncated=${truncated} bytes=${text.length()}"
+    println "###BEGIN_FILE### kind=${safeKind} name=${token(rawName)} s3=${token(s3)} ${s3Attrs(loc ?: [:], s3)} truncated=${truncated} bytes=${text.length()}"
     println text
     println "###END_FILE###"
 }

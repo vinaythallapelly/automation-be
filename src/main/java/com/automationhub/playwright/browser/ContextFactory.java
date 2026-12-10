@@ -55,13 +55,8 @@ public class ContextFactory {
             options.setHttpCredentials(new HttpCredentials(user, password)
                     .setOrigin(origin)
                     .setSend(HttpCredentialsSend.ALWAYS));
-            LOG.info("Playwright HTTP basic attached for {} as {}", origin, user);
         } else {
             LOG.warn("Playwright HTTP basic is empty; UAT2 will show the Sign in dialog");
-        }
-
-        if (run != null) {
-            LOG.info("Recording Playwright video under artifacts/videos/{}", run.getRunId());
         }
 
         BrowserContext context = browser.newContext(options);

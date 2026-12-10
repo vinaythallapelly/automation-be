@@ -64,6 +64,10 @@ public class OrderFileHistoryStore {
                 entry.setEnv(environment);
                 entry.setKind(blankTo(file.getKind(), "file"));
                 entry.setBucket(bucket(file));
+                entry.setS3Bucket(file.getS3Bucket());
+                entry.setS3Folder(file.getS3Folder());
+                entry.setS3Key(file.getS3Key());
+                entry.setS3Endpoint(file.getS3Endpoint());
                 entry.setName(blankTo(file.getName(), entry.getKind()));
                 entry.setS3(file.getS3());
                 entry.setTruncated(file.isTruncated());
@@ -244,6 +248,10 @@ public class OrderFileHistoryStore {
         copy.setEnv(source.getEnv());
         copy.setKind(source.getKind());
         copy.setBucket(source.getBucket());
+        copy.setS3Bucket(source.getS3Bucket());
+        copy.setS3Folder(source.getS3Folder());
+        copy.setS3Key(source.getS3Key());
+        copy.setS3Endpoint(source.getS3Endpoint());
         copy.setName(source.getName());
         copy.setS3(source.getS3());
         copy.setTruncated(source.isTruncated());

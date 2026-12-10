@@ -37,7 +37,19 @@
     {"code": "BO_OPEN_OFFER", "name": "Backoffice Open Offer", "type": "PLAYWRIGHT"},
     {"code": "BO_VERIFY_OFFER_BCRS", "name": "Backoffice Verify Offer BCRS", "type": "PLAYWRIGHT"},
     {"code": "BO_CREATE_RETURN", "name": "Backoffice Create Return", "type": "PLAYWRIGHT"},
-    {"code": "BO_OPEN_SALES_REPORT", "name": "Backoffice Sales Report", "type": "PLAYWRIGHT"}
+    {"code": "BO_OPEN_SALES_REPORT", "name": "Backoffice Sales Report", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ1", "name": "ISCCR-23944 Req 1 Maker/Owner toolbar", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ2", "name": "ISCCR-23944 Req 2 draft/submit/reject/approve", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ4", "name": "ISCCR-23944 Req 4 eligible Control Owners", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ56", "name": "ISCCR-23944 Req 5+6 submit audit and lock", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ7", "name": "ISCCR-23944 Req 7 approval email notify", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ910", "name": "ISCCR-23944 Req 9+10 approve and approved email", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ1112", "name": "ISCCR-23944 Req 11+12 reject and rejection email", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ13", "name": "ISCCR-23944 Req 13 post-approval new version", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ14", "name": "ISCCR-23944 Req 14 unpublish", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ1516", "name": "ISCCR-23944 Req 15+16 approval status and audit", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ17", "name": "ISCCR-23944 Req 17 compliance export", "type": "PLAYWRIGHT"},
+    {"code": "BO_PROMO_APPROVAL_REQ1820", "name": "ISCCR-23944 Req 18–20 legacy config UAT", "type": "PLAYWRIGHT"}
   ],
   "suites": [
     {
@@ -485,6 +497,163 @@
         {"action": "OPEN_BACKOFFICE"},
         {"action": "BO_LOGIN"},
         {"action": "BO_OPEN_SALES_REPORT"}
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ1",
+      "name": "Promotion approval Maker/Owner (coupon-only)",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ1",
+          "params": {
+            "env": "local",
+            "tests": "T1,T2,T4",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ2",
+      "name": "Promotion approval Req 2 draft/lock/reject/approve",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ2",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ4",
+      "name": "Promotion approval Req 4 eligible Approvers",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ4",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ56",
+      "name": "Promotion approval Req 5 submit + Req 6 lock",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ56",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ7",
+      "name": "Promotion approval Req 7 email notification",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ7",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ910",
+      "name": "Promotion approval Req 9 approve + Req 10 approved email",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ910",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ1112",
+      "name": "Promotion approval Req 11 reject + Req 12 rejection email",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ1112",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ13",
+      "name": "Promotion approval Req 13 post-approval new version",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ13",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ14",
+      "name": "Promotion approval Req 14 unpublish",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ14",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ1516",
+      "name": "Promotion approval Req 15–16 status and audit",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ1516",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ17",
+      "name": "Promotion approval Req 17 compliance export",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ17",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
+      ]
+    },
+    {
+      "code": "ISCCR-23944-REQ1820",
+      "name": "Promotion approval Req 18–20 legacy config UAT",
+      "steps": [
+        {
+          "action": "BO_PROMO_APPROVAL_REQ1820",
+          "params": {
+            "env": "local",
+            "captureVideo": true
+          }
+        }
       ]
     },
     {

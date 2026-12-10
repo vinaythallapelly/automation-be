@@ -48,6 +48,21 @@ class UatCredentialResolverTest {
     }
 
     @Test
+    void makerOwnerUseEnvThenImpExUidPassword() {
+        UatProperties properties = new UatProperties();
+        properties.getBackoffice().setMakerUsername("emp.promomaker");
+        properties.getBackoffice().setMakerPassword("");
+        properties.getBackoffice().setOwnerUsername("emp.promoowner");
+        properties.getBackoffice().setOwnerPassword("");
+        UatCredentialResolver resolver = new UatCredentialResolver(properties);
+        assertEquals("emp.promomaker", resolver.makerUser(null));
+        assertEquals("emp.promomaker", resolver.makerPassword("emp.promomaker", null));
+        assertEquals("run-maker", resolver.makerUser("run-maker"));
+        assertEquals("secret", resolver.makerPassword("run-maker", "secret"));
+        assertEquals("emp.promoowner", resolver.ownerPassword("emp.promoowner", ""));
+    }
+
+    @Test
     void defaultHttpBasicIsUat2BrowserLogin() {
         UatCredentialResolver resolver = new UatCredentialResolver(new UatProperties());
         assertEquals("isc", resolver.httpBasicUser(null));

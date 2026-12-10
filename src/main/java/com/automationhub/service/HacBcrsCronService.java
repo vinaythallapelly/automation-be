@@ -45,9 +45,6 @@ public class HacBcrsCronService {
     public HacBcrsCronResponse run(HacBcrsCronRequest request) {
         HacBcrsCronRequest normalized = normalize(request);
         String payload = payload(normalized);
-        String hacUrl = hacGroovyRunner.resolveHacUrl(env(normalized), normalized.getHacUrl());
-        log.info("HAC BCRS ImpEx action={} env={} hac={} job={}",
-                normalized.getAction(), env(normalized), hacUrl, normalized.getCronJobCode());
         try {
             String output;
             if ("STATUS".equals(normalized.getAction())) {

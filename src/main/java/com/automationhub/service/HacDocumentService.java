@@ -62,8 +62,6 @@ public class HacDocumentService {
         validate(safe);
         String script = render(safe, documents);
         String hacUrl = hacGroovyRunner.resolveHacUrl(env(safe), safe.getHacUrl());
-        log.info("HAC documents run env={} envFolder={} order={} docs={}",
-                env(safe), envFolder(safe), safe.getOrderCode(), documents);
         try {
             String output = hacGroovyRunner.execute(HacGroovyRunner.Run.builder()
                     .env(env(safe))
@@ -117,7 +115,7 @@ public class HacDocumentService {
         return envFolderFor(env(request == null ? new HacDocumentRequest() : request));
     }
 
-    String envFolderFor(String env) {
+    public String envFolderFor(String env) {
         String value = env == null ? "local" : env.trim().toLowerCase(Locale.ROOT);
         return switch (value) {
             case "uat", "uat2" -> "uat";

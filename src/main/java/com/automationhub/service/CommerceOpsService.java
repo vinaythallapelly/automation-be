@@ -505,7 +505,13 @@ public class CommerceOpsService {
             throw new CommerceException("voucherId is required");
         }
         return withOccToken(request, token -> {
-            client.applyVoucher(target(request), token, user(request), cart(request), request.getVoucherId().trim());
+            client.applyVoucher(
+                    target(request),
+                    token,
+                    user(request),
+                    cart(request),
+                    request.getVoucherId().trim(),
+                    Boolean.TRUE.equals(request.getVoucherWallet()));
             return cartPayload(request, client.getCart(target(request), token, user(request), cart(request)));
         });
     }
@@ -514,7 +520,13 @@ public class CommerceOpsService {
         if (!StringUtils.hasText(request.getVoucherId())) {
             throw new CommerceException("voucherId is required");
         }
-        client.deleteVoucher(target(request), token(request), user(request), cart(request), request.getVoucherId().trim());
+        client.deleteVoucher(
+                target(request),
+                token(request),
+                user(request),
+                cart(request),
+                request.getVoucherId().trim(),
+                Boolean.TRUE.equals(request.getVoucherWallet()));
         return cartPayload(request, client.getCart(target(request), token(request), user(request), cart(request)));
     }
 
@@ -951,7 +963,6 @@ public class CommerceOpsService {
         Map<String, Object> incoming = new LinkedHashMap<>();
         incoming.put("addressId", addressId);
         Map<String, Object> body = normalizeSaveDelivery(incoming, options);
-        log.info("OCC saveDeliveryDetails (place-order/home) payload={}", body);
         return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
     }
 
@@ -1014,7 +1025,6 @@ public class CommerceOpsService {
         incoming.put("addressId", cartAddressId);
         JsonNode live = client.deliveryOptions(target(request), token(request), user(request), cart(request));
         Map<String, Object> body = normalizeSaveDelivery(incoming, live);
-        log.info("OCC saveDeliveryDetails payload={}", body);
         return client.saveDelivery(target(request), token(request), user(request), cart(request), body);
     }
 
@@ -1046,7 +1056,6 @@ public class CommerceOpsService {
         Map<String, Object> incoming = request.getCollection() == null ? Map.of() : request.getCollection();
         JsonNode live = client.deliveryOptions(target(request), token(request), user(request), cart(request));
         Map<String, Object> body = normalizeSaveLandside(incoming, live, request);
-        log.info("OCC saveLandsideDeliveryInfo payload={} collectionDetails={}", body, collectionSummary(live));
         JsonNode saved = client.saveCollection(target(request), token(request), user(request), cart(request), body);
         String message = saved.path("message").asText("");
         if (message.toLowerCase().contains("internal server error") || saved.has("errors")) {
@@ -1188,7 +1197,6 @@ public class CommerceOpsService {
      */
     public JsonNode createMiraklOrder(CommerceRequest request) {
         Map<String, Object> body = createMiraklOrderBody(request.getPayload());
-        log.info("OCC createmiraklorder payload={}", body);
         CommerceProperties.Target target = target(request);
         return client.middlewareCreateMiraklOrder(target, client.appToken(target), body);
     }

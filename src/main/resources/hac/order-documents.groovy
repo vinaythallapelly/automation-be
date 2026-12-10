@@ -351,7 +351,8 @@ void emitHit(String kind, Map loc) {
                 loc.source ? "source=${loc.source}" : null,
                 loc.size != null ? "bytes=${loc.size}" : null
         ].findAll { it }.join("\n")
-        emitFile(kind, loc.fileName as String, s3, body)
+        emitFile(kind, loc.fileName as String, s3, body, loc)
+        println "###S3_LOCATION### kind=${(kind ?: "PDF").replaceAll("\\s+", "_")} s3=${token(s3)} ${s3Attrs(loc, s3)}"
     }
 }
 
@@ -409,18 +410,40 @@ boolean looksLikePdf(String name, String mime) {
     return n.contains(".pdf") || m.contains("pdf")
 }
 
+String s3Attrs(Map loc, String s3) {
+    String bucket = loc?.bucket ?: ""
+    String folder = loc?.folder ?: ""
+    String key = loc?.key ?: ""
+    String endpoint = loc?.endpoint ?: ""
+    if (!bucket && s3?.startsWith("s3://")) {
+        String path = s3.substring(5)
+        int slash = path.indexOf("/")
+        bucket = slash < 0 ? path : path.substring(0, slash)
+        key = slash < 0 ? key : path.substring(slash + 1)
+    }
+    if (!folder && key && key.contains("/")) {
+        folder = key.substring(0, key.lastIndexOf("/"))
+    }
+    return "bucket=${token(bucket)} folder=${token(folder)} key=${token(key)} endpoint=${token(endpoint)} file=${token(loc?.fileName)}"
+}
+
+String token(Object value) {
+    String text = value == null ? "" : value.toString().trim().replace("\r", "").replace("\n", "")
+    return text.replace("%", "%25").replace(" ", "%20")
+}
+
 void emitFile(String kind, String name, String s3, String body) {
+    emitFile(kind, name, s3, body, [:])
+}
+
+void emitFile(String kind, String name, String s3, String body, Map loc) {
     String text = body ?: ""
     String safeKind = (kind ?: "PDF").replaceAll("\\s+", "_")
     String rawName = (name ?: "")
     if (!rawName && s3) {
         rawName = s3.contains("/") ? s3.substring(s3.lastIndexOf("/") + 1) : s3
     }
-    String safeName = rawName.replaceAll("[\\r\\n]", "").replaceAll("\\s+", "_")
-    if (safeName.length() > 80) {
-        safeName = safeName.substring(0, 48) + "..." + safeName.substring(safeName.length() - 16)
-    }
-    println "###BEGIN_FILE### kind=${safeKind} name=${safeName} s3=${s3} truncated=false bytes=${text.length()}"
+    println "###BEGIN_FILE### kind=${safeKind} name=${token(rawName)} s3=${token(s3)} ${s3Attrs(loc ?: [:], s3)} truncated=false bytes=${text.length()}"
     println text
     println "###END_FILE###"
 }

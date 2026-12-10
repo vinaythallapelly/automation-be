@@ -87,6 +87,7 @@ class HacFileServiceTest {
         assertTrue(script.contains("@Field String CDI_TO_DATE = \"2026-11-09\""));
         assertFalse(script.contains("__TXT_FROM_DATE__"));
         assertFalse(script.contains("__CDI_TO_DATE__"));
+        assertTrue(script.contains("generateTxtForDateRange"));
     }
 
     @Test

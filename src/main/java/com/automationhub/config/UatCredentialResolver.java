@@ -71,6 +71,32 @@ public class UatCredentialResolver {
         );
     }
 
+    public String makerUser(String override) {
+        return first(override, uatProperties.getBackoffice().getMakerUsername(), "emp.promomaker");
+    }
+
+    public String makerPassword(String user, String override) {
+        return first(override, uatProperties.getBackoffice().getMakerPassword(), impexPassword(user));
+    }
+
+    public String ownerUser(String override) {
+        return first(override, uatProperties.getBackoffice().getOwnerUsername(), "emp.promoowner");
+    }
+
+    public String ownerPassword(String user, String override) {
+        return first(override, uatProperties.getBackoffice().getOwnerPassword(), impexPassword(user));
+    }
+
+    /**
+     * Local ImpEx users from promotion_approval_local_users.impex use password = uid.
+     */
+    public String impexPassword(String user) {
+        if (StringUtils.hasText(user) && user.startsWith("emp.promo")) {
+            return user;
+        }
+        return "";
+    }
+
     private String first(String... values) {
         if (values == null) {
             return "";

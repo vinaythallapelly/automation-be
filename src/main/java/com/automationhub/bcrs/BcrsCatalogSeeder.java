@@ -87,8 +87,6 @@ public class BcrsCatalogSeeder implements ApplicationRunner {
                 seedSuite(def, order++);
             }
         }
-        LOG.info("BCRS catalog seed complete. actions={} suites={}",
-                actionRepository.count(), testSuiteRepository.count());
     }
 
     private void seedAction(ActionDef def) {

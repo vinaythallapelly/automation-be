@@ -46,6 +46,18 @@ public final class ActionCodes {
     public static final String BO_VERIFY_OFFER_BCRS = "BO_VERIFY_OFFER_BCRS";
     public static final String BO_CREATE_RETURN = "BO_CREATE_RETURN";
     public static final String BO_OPEN_SALES_REPORT = "BO_OPEN_SALES_REPORT";
+    public static final String BO_PROMO_APPROVAL_REQ1 = "BO_PROMO_APPROVAL_REQ1";
+    public static final String BO_PROMO_APPROVAL_REQ2 = "BO_PROMO_APPROVAL_REQ2";
+    public static final String BO_PROMO_APPROVAL_REQ4 = "BO_PROMO_APPROVAL_REQ4";
+    public static final String BO_PROMO_APPROVAL_REQ56 = "BO_PROMO_APPROVAL_REQ56";
+    public static final String BO_PROMO_APPROVAL_REQ7 = "BO_PROMO_APPROVAL_REQ7";
+    public static final String BO_PROMO_APPROVAL_REQ910 = "BO_PROMO_APPROVAL_REQ910";
+    public static final String BO_PROMO_APPROVAL_REQ1112 = "BO_PROMO_APPROVAL_REQ1112";
+    public static final String BO_PROMO_APPROVAL_REQ13 = "BO_PROMO_APPROVAL_REQ13";
+    public static final String BO_PROMO_APPROVAL_REQ14 = "BO_PROMO_APPROVAL_REQ14";
+    public static final String BO_PROMO_APPROVAL_REQ1516 = "BO_PROMO_APPROVAL_REQ1516";
+    public static final String BO_PROMO_APPROVAL_REQ17 = "BO_PROMO_APPROVAL_REQ17";
+    public static final String BO_PROMO_APPROVAL_REQ1820 = "BO_PROMO_APPROVAL_REQ1820";
 
     public static final String OCC_ADD_TO_CART = "OCC_ADD_TO_CART";
     public static final String OCC_PATCH_QTY = "OCC_PATCH_QTY";

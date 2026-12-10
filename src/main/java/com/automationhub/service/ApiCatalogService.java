@@ -371,7 +371,6 @@ public class ApiCatalogService {
     private ApiCatalogFile loadUnlocked() {
         try {
             if (Files.exists(file)) {
-                log.info("Loading API catalog from {}", file.toAbsolutePath());
                 return mapper.readValue(file.toFile(), ApiCatalogFile.class);
             }
             ClassPathResource resource = new ClassPathResource("api-collections/catalog.json");
@@ -380,7 +379,6 @@ public class ApiCatalogService {
                     ApiCatalogFile loaded = mapper.readValue(input, ApiCatalogFile.class);
                     Files.createDirectories(file.getParent());
                     mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), loaded);
-                    log.info("Copied classpath API catalog to {}", file.toAbsolutePath());
                     return loaded;
                 }
             }
@@ -398,7 +396,6 @@ public class ApiCatalogService {
                 Files.createDirectories(parent);
             }
             mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), catalog);
-            log.info("Wrote API catalog {} collections to {}", catalog.getCollections().size(), file.toAbsolutePath());
         } catch (IOException exception) {
             throw new IllegalStateException("Could not write API catalog: " + exception.getMessage(), exception);
         }

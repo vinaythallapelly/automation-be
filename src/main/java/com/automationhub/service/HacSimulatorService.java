@@ -83,7 +83,6 @@ public class HacSimulatorService {
         validate(safe, outputs);
         String script = render(safe, outputs);
         String hacUrl = hacGroovyRunner.resolveHacUrl(env(safe), safe.getHacUrl());
-        log.info("Simulator run env={} dummy={} outputs={}", env(safe), !StringUtils.hasText(safe.getOrderCode()), outputs);
         try {
             String output = hacGroovyRunner.execute(HacGroovyRunner.Run.builder()
                     .env(env(safe))

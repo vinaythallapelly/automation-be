@@ -66,6 +66,12 @@ public class UatProperties {
         private String url = "https://sb-commerce-uat.ishopchangi.com/backoffice";
         private String username = "thallapelly.vinay";
         private String password = "thallapelly.vinay";
+        /** ImpEx Maker uid. Password from env, or uid when uid starts with emp.promo. */
+        private String makerUsername = "emp.promomaker";
+        private String makerPassword = "";
+        /** ImpEx Control Owner uid. Password from env, or uid when uid starts with emp.promo. */
+        private String ownerUsername = "emp.promoowner";
+        private String ownerPassword = "";
     }
 
     @Getter

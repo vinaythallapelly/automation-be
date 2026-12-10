@@ -60,7 +60,6 @@ public class ScheduleService {
         job.setNextRunAt(CronNextRun.next(cron, now));
         job.setCreatedAt(now);
         scheduledJobRepository.save(job);
-        log.info("Seeded inactive scheduler job {}", ReturnProcessV4JobService.BUILTIN_JOB_ID);
     }
 
     @Transactional(readOnly = true)

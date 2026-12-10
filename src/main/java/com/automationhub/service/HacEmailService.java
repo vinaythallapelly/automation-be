@@ -72,8 +72,6 @@ public class HacEmailService {
         String script = render(request, emails);
         String hacUrl = hacGroovyRunner.resolveHacUrl(env(request), request.getHacUrl());
         int timeout = timeoutSeconds(request, emails);
-        log.info("HAC email run env={} hac={} dryRun={} commit={} emails={} timeout={}s",
-                env(request), hacUrl, dryRun, commit, emails, timeout);
         try {
             String output = hacGroovyRunner.execute(HacGroovyRunner.Run.builder()
                     .env(env(request))

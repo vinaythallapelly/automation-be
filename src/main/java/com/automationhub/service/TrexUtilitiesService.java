@@ -162,7 +162,6 @@ public class TrexUtilitiesService {
                         .error("HAC returned an empty AppSync key. secretsManagerService.getAppSyncApiKey() was null.")
                         .build();
             }
-            log.info("Loaded TREX AppSync key for target={} hacEnv={} length={}", target, hacEnv, apiKey.length());
             return TrexKeyResponse.builder()
                     .ok(true)
                     .trexTarget(target)
@@ -425,7 +424,6 @@ public class TrexUtilitiesService {
     private TrexSavedApisFile loadUnlocked() {
         try {
             if (Files.exists(file)) {
-                log.info("Loading TREX saved APIs from {}", file.toAbsolutePath());
                 return mapper.readValue(file.toFile(), TrexSavedApisFile.class);
             }
             ClassPathResource resource = new ClassPathResource("trex/saved-apis.json");
@@ -434,7 +432,6 @@ public class TrexUtilitiesService {
                     TrexSavedApisFile loaded = mapper.readValue(input, TrexSavedApisFile.class);
                     Files.createDirectories(file.getParent());
                     mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), loaded);
-                    log.info("Copied classpath TREX saved APIs to {}", file.toAbsolutePath());
                     return loaded;
                 }
             }
@@ -505,7 +502,6 @@ public class TrexUtilitiesService {
                 Files.createDirectories(parent);
             }
             mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), catalog);
-            log.info("Wrote {} TREX APIs to {}", catalog.getOperations().size(), file.toAbsolutePath());
         } catch (IOException exception) {
             throw new IllegalStateException("Could not write TREX saved APIs: " + exception.getMessage(), exception);
         }

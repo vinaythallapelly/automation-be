@@ -37,6 +37,10 @@ public class HacActions {
             page.locator("#j_password, input[name='j_password']").first().fill(password);
             page.locator("button[type='submit'], input[type='submit']").first().click();
             page.waitForLoadState();
+            page.waitForTimeout(500);
+        }
+        if (page.locator("#j_username, input[name='j_username']").count() > 0) {
+            throw new RuntimeException("HAC login failed for user " + username + " at " + page.url());
         }
     }
 
@@ -45,9 +49,8 @@ public class HacActions {
     }
 
     public String flexibleSearch(Page page, String query, String hacUrl) {
-        String base = trimSlash(StringUtils.hasText(hacUrl) ? hacUrl : uatProperties.getHac().getUrl());
-        String flexUrl = base + "/console/flexsearch";
-        page.navigate(flexUrl, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+        String flexUrl = openConsole(page, hacUrl, "/console/flexsearch",
+                uatProperties.getHac().getUsername(), uatProperties.getHac().getPassword());
         page.locator("#nav-tab-1").click();
         setCodeMirrorValue(page, "#flexibleSearchQueryWrapper .CodeMirror", query);
         page.locator("#buttonSubmit1").click();
@@ -86,13 +89,7 @@ public class HacActions {
 
     public String importImpex(Page page, String impex, String hacUrl, boolean enableCodeExecution,
                               String username, String password, int timeoutSeconds) {
-        String base = trimSlash(StringUtils.hasText(hacUrl) ? hacUrl : uatProperties.getHac().getUrl());
-        String impexUrl = base + "/console/impex/import";
-        page.navigate(impexUrl, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
-        if (page.locator("#j_username, input[name='j_username']").count() > 0) {
-            login(page, username, password);
-            page.navigate(impexUrl, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
-        }
+        String impexUrl = openConsole(page, hacUrl, "/console/impex/import", username, password);
         assertImpexImportPage(page, impexUrl);
         if (page.locator("a[href='#tabs-1']").count() > 0) {
             page.locator("a[href='#tabs-1']").first().click();
@@ -198,12 +195,7 @@ public class HacActions {
 
     public String executeGroovy(Page page, String script, String hacUrl, boolean commit, int timeoutSeconds,
                                 String username, String password) {
-        String base = trimSlash(StringUtils.hasText(hacUrl) ? hacUrl : uatProperties.getHac().getUrl());
-        String scriptingUrl = base + "/console/scripting";
-        page.navigate(scriptingUrl, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
-        if (page.locator("#j_username, input[name='j_username']").count() > 0) {
-            login(page, username, password);
-        }
+        openConsole(page, hacUrl, "/console/scripting", username, password);
         if (page.locator("#scriptType").count() > 0) {
             try {
                 page.locator("#scriptType").selectOption("groovy");
@@ -212,7 +204,7 @@ public class HacActions {
             }
         }
         setCommit(page, commit);
-        setCodeMirrorValue(page, "#textarea-container .CodeMirror, .CodeMirror", script);
+        setScriptEditorValue(page, script);
         page.locator("#executeButton").click();
 
         String result = "";
@@ -319,14 +311,72 @@ public class HacActions {
     }
 
     /**
-     * HAC CSP blocks Playwright page.evaluate (unsafe-eval). Drive CodeMirror via keyboard instead.
+     * Local 2211 HAC is mounted at {@code /}, not {@code /hac}. If {@code .../hac/console/...}
+     * 404s, retry the same path on the host root.
      */
+    private String openConsole(Page page, String hacUrl, String consolePath, String username, String password) {
+        String base = trimSlash(StringUtils.hasText(hacUrl) ? hacUrl : uatProperties.getHac().getUrl());
+        String url = base + consolePath;
+        navigateAndLogin(page, url, username, password);
+        if (hacMissing(page) && base.toLowerCase().endsWith("/hac")) {
+            url = base.substring(0, base.length() - 4) + consolePath;
+            navigateAndLogin(page, url, username, password);
+        }
+        if ("/console/scripting".equals(consolePath)) {
+            Locator execute = page.locator("#executeButton, button#execute, input#executeButton");
+            try {
+                execute.first().waitFor(new Locator.WaitForOptions()
+                        .setState(WaitForSelectorState.ATTACHED)
+                        .setTimeout(45_000));
+            } catch (RuntimeException ex) {
+                throw new RuntimeException("HAC scripting console did not load at " + page.url()
+                        + " title=" + safeTitle(page), ex);
+            }
+        }
+        return url;
+    }
+
+    private void navigateAndLogin(Page page, String url, String username, String password) {
+        page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+        if (page.locator("#j_username, input[name='j_username']").count() > 0) {
+            login(page, username, password);
+            page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+        }
+    }
+
+    private boolean hacMissing(Page page) {
+        String title = safeTitle(page).toLowerCase();
+        return title.contains("404") || title.contains("not found");
+    }
+
+    /**
+     * HAC CSP blocks Playwright page.evaluate (unsafe-eval). Type into CodeMirror when it
+     * is present so Execute reads the new script; otherwise fill the hidden textarea.
+     */
+    private void setScriptEditorValue(Page page, String value) {
+        Locator cm = page.locator("#textarea-container .CodeMirror, .CodeMirror, .ace_editor");
+        try {
+            cm.first().waitFor(new Locator.WaitForOptions()
+                    .setState(WaitForSelectorState.ATTACHED)
+                    .setTimeout(20_000));
+            setCodeMirrorValue(page, "#textarea-container .CodeMirror, .CodeMirror, .ace_editor", value);
+            return;
+        } catch (RuntimeException ignored) {
+            // editor JS did not wrap the textarea
+        }
+        Locator textarea = page.locator("textarea#script, textarea[name='script'], #script");
+        if (textarea.count() == 0) {
+            throw new RuntimeException("HAC scripting editor missing (no CodeMirror, no #script) at " + page.url());
+        }
+        textarea.first().fill(value, new Locator.FillOptions().setForce(true).setTimeout(15_000));
+    }
+
     private void setCodeMirrorValue(Page page, String cmSelector, String value) {
         Locator editor = page.locator(cmSelector).first();
         editor.waitFor(new Locator.WaitForOptions()
                 .setState(WaitForSelectorState.ATTACHED)
-                .setTimeout(20_000));
-        Locator line = page.locator(cmSelector + " .CodeMirror-line").first();
+                .setTimeout(45_000));
+        Locator line = page.locator(cmSelector + " .CodeMirror-line, " + cmSelector + " .ace_content").first();
         if (line.count() > 0) {
             line.click();
         } else {
@@ -334,6 +384,14 @@ public class HacActions {
         }
         page.keyboard().press("ControlOrMeta+A");
         page.keyboard().insertText(value);
+    }
+
+    private String safeTitle(Page page) {
+        try {
+            return page.title();
+        } catch (Exception ex) {
+            return "";
+        }
     }
 
     private String visibleText(Page page, String selector) {
