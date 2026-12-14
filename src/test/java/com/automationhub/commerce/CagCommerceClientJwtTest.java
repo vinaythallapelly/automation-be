@@ -16,4 +16,12 @@ class CagCommerceClientJwtTest {
         assertFalse(CagCommerceClient.looksLikeJwt("a.b"));
         assertFalse(CagCommerceClient.looksLikeJwt("a.b.c.d.e"));
     }
+
+    @Test
+    void shopTogetherDisabledIsRecognizedFromOccResponse() {
+        assertTrue(CagCommerceClient.isShopTogetherDisabled(new CommerceException(
+                "503 { \"type\" : \"shopTogetherStatus\", \"message\" : \"shoptogether.disabled\", \"status\" : \"ERROR\" }")));
+        assertFalse(CagCommerceClient.isShopTogetherDisabled(new CommerceException("503 other failure")));
+        assertFalse(CagCommerceClient.isShopTogetherDisabled(null));
+    }
 }

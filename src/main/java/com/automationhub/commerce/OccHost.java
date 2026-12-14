@@ -1,6 +1,5 @@
 package com.automationhub.commerce;
 
-import com.automationhub.config.CommerceProperties;
 import org.springframework.util.StringUtils;
 
 import java.util.Locale;

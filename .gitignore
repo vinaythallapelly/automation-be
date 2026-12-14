@@ -35,5 +35,5 @@ certs/
 *.db
 *.db-shm
 *.db-wal
-artifacts/
+/artifacts/
 .DS_Store

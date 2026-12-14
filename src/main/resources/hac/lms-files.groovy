@@ -178,9 +178,9 @@ void processSalesXml(OrderModel order, ConsignmentModel consignment, ShopModel s
     }
     if (shouldGenerate(foundOnS3)) {
         logLine("XML missing or FORCE_GENERATE=true. Generating via lmsSalesRefundXml...")
-        List<Response> generated = generateXml(order, consignment, xmlIntegration)
+        List<Response> generated = generateXml(order, consignment, shop, xmlIntegration)
         if (CollectionUtils.isEmpty(generated)) {
-            logLine("XML generation returned no files. Check shop TENANT/SHOP_IDS config and miraklOrderId on entries.")
+            logLine(xmlSkipReason(shop, miraklOrderIds, xmlIntegration))
             return
         }
         generated.each { Response response ->
@@ -265,9 +265,9 @@ void processReturnXml(OrderModel order, ReturnRequestModel returnRequest, BatchF
     }
     if (shouldGenerate(foundOnS3)) {
         logLine("Refund XML missing or FORCE_GENERATE=true. Generating via lmsSalesRefundXml...")
-        List<Response> generated = generateReturnXml(order, returnRequest, xmlIntegration)
+        List<Response> generated = generateReturnXml(order, returnRequest, shop, xmlIntegration)
         if (CollectionUtils.isEmpty(generated)) {
-            logLine("Refund XML generation returned no files.")
+            logLine(xmlSkipReason(shop, [] as Set, xmlIntegration))
             return
         }
         generated.each { Response response ->
@@ -335,20 +335,56 @@ boolean shouldGenerate(boolean foundOnS3) {
     return FORCE_GENERATE || (!foundOnS3 && GENERATE_IF_MISSING)
 }
 
-List<Response> generateXml(OrderModel order, ConsignmentModel consignment, BatchFileIntegrationModel xmlIntegration) {
+List<Response> generateXml(OrderModel order, ConsignmentModel consignment, ShopModel shop, BatchFileIntegrationModel xmlIntegration) {
     LmsSalesRefundXmlCommand xmlCommand = (LmsSalesRefundXmlCommand) spring.getBean("lmsSalesRefundXml")
     def request = xmlCommand.init(xmlIntegration, null, order.language, consignment)
+    includeShopForXml(request, shop)
     List<Response> responses = xmlCommand.perform(request)
     exportResponses(xmlIntegration, responses, true)
     return responses
 }
 
-List<Response> generateReturnXml(OrderModel order, ReturnRequestModel returnRequest, BatchFileIntegrationModel xmlIntegration) {
+List<Response> generateReturnXml(OrderModel order, ReturnRequestModel returnRequest, ShopModel shop, BatchFileIntegrationModel xmlIntegration) {
     LmsSalesRefundXmlCommand xmlCommand = (LmsSalesRefundXmlCommand) spring.getBean("lmsSalesRefundXml")
     def request = xmlCommand.init(xmlIntegration, null, order.language, returnRequest)
+    includeShopForXml(request, shop)
     List<Response> responses = xmlCommand.perform(request)
     exportResponses(xmlIntegration, responses, true)
     return responses
+}
+
+void includeShopForXml(def request, ShopModel shop) {
+    Map current = request.customConfigs ?: [:]
+    Map copy = new LinkedHashMap(current)
+    String shopId = shop?.id
+    String configured = copy.get("SHOP_IDS")
+    List<String> ids = configured == null ? [] : configured.split(",").collect { it.trim() }.findAll { it }
+    boolean listed = shopId != null && ids.contains(shopId)
+    logLine("XML shop=${shopId} SHOP_IDS count=${ids.size()} shopListed=${ids.isEmpty() || listed}")
+    if (StringUtils.isNotBlank(shopId) && !ids.isEmpty() && !listed) {
+        ids.add(shopId)
+        copy.put("SHOP_IDS", ids.join(","))
+        logLine("XML generation includes shop ${shopId}, which is missing from SHOP_IDS")
+    } else if (configured != null) {
+        copy.put("SHOP_IDS", ids.join(","))
+    }
+    request.setCustomConfigs(copy)
+}
+
+String xmlSkipReason(ShopModel shop, Set<String> miraklOrderIds, BatchFileIntegrationModel xmlIntegration) {
+    String shopId = shop?.id
+    String configured = xmlIntegration?.customConfiguration?.get("SHOP_IDS")
+    List<String> ids = configured == null ? [] : configured.split(",").collect { it.trim() }.findAll { it }
+    if (shop == null || StringUtils.isBlank(shopId)) {
+        return "XML generation returned no files. Consignment entries have no shop."
+    }
+    if (miraklOrderIds != null && miraklOrderIds.isEmpty()) {
+        return "XML generation returned no files. Consignment entries have no miraklOrderId."
+    }
+    if (!ids.isEmpty() && !ids.contains(shopId)) {
+        return "XML generation returned no files. Shop ${shopId} is not listed in lmsSalesRefundXml SHOP_IDS."
+    }
+    return "XML generation returned no files for shop ${shopId}. SHOP_IDS count=${ids.size()} miraklOrderIds=${miraklOrderIds}."
 }
 
 List<Response> generateTxt(OrderModel order, ShopModel shop, List<ConsignmentEntryModel> entries,

@@ -1,6 +1,6 @@
 package com.automationhub.service;
 
-import com.automationhub.config.CommerceProperties;
+import com.automationhub.commerce.CommerceProperties;
 import com.automationhub.config.UatProperties;
 import com.automationhub.dto.EnvironmentResponse;
 import com.automationhub.dto.EnvironmentUpdateRequest;

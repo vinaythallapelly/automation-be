@@ -1,7 +1,7 @@
 package com.automationhub;
 
-import com.automationhub.config.AtlasProperties;
-import com.automationhub.config.CommerceProperties;
+import com.automationhub.commerce.rewards.atlas.AtlasProperties;
+import com.automationhub.commerce.CommerceProperties;
 import com.automationhub.config.UatProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

@@ -1,5 +1,7 @@
 package com.automationhub.config;
 
+import com.automationhub.commerce.CommerceProperties;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;

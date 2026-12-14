@@ -1,6 +1,6 @@
 package com.automationhub.config;
 
-import com.automationhub.entity.TestRun;
+import com.automationhub.automation.run.TestRun;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 

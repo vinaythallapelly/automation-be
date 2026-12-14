@@ -1,14 +1,14 @@
 package com.automationhub.playwright.executor;
 
-import com.automationhub.entity.RunStep;
-import com.automationhub.entity.TestRun;
-import com.automationhub.enums.RunStatus;
-import com.automationhub.playwright.actions.StorefrontActions;
+import com.automationhub.automation.run.RunStep;
+import com.automationhub.automation.run.TestRun;
+import com.automationhub.automation.run.RunStatus;
+import com.automationhub.playwright.actions.storefront.StorefrontActions;
 import com.automationhub.playwright.session.RunSession;
 import com.automationhub.playwright.util.LogUtil;
 import com.automationhub.playwright.util.ScreenshotUtil;
 import com.automationhub.playwright.util.WaitUtil;
-import com.automationhub.repository.RunStepRepository;
+import com.automationhub.automation.run.RunStepRepository;
 import com.microsoft.playwright.Page;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

@@ -2,7 +2,7 @@ package com.automationhub.playwright.browser;
 
 import com.automationhub.config.UatCredentialResolver;
 import com.automationhub.config.UatProperties;
-import com.automationhub.entity.TestRun;
+import com.automationhub.automation.run.TestRun;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Route;

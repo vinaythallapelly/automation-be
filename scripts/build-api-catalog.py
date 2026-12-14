@@ -215,7 +215,13 @@ def make_req(collection_id: str, folder: str, name: str, method: str, url: str, 
         "headers": headers or {"Content-Type": "application/json"},
         "expected_status": 200,
     }
-    if body is not None:
+    if body and name == "On Vehicle for Delivery":
+        body = re.sub(r",(?=\s*})", "", body)
+    if body and name == "http://localhost:8082/product/generate-template" and body.startswith("["):
+        _, _, payload = body.partition("\n")
+        if payload.lstrip().startswith("{"):
+            body = payload
+    if body and body.strip():
         req["body"] = body
     if description:
         req["description"] = description
@@ -339,7 +345,7 @@ for folder, name, method, path, body, desc in [
     ("Auth", "Login", "POST", "/api/auth/login", json.dumps({"email": "ui@local.test", "password": "Passw0rd!"}, indent=2), "Hub JWT. Register first if needed."),
     ("Auth", "Register", "POST", "/api/auth/register", json.dumps({"name": "BCRS UI", "email": "ui@local.test", "password": "Passw0rd!", "role": "ADMIN"}, indent=2), ""),
     ("Catalog", "List actions", "GET", "/api/actions", None, ""),
-    ("Catalog", "List suites", "GET", "/api/suites", None, ""),
+    ("Catalog", "List suites", "GET", "/api/test-suites", None, ""),
     ("Runs", "List runs", "GET", "/api/runs", None, ""),
     ("Commerce", "OCC targets", "GET", "/api/commerce/targets", None, ""),
     ("System", "Environments", "GET", "/api/system/environments", None, ""),

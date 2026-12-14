@@ -1,8 +1,6 @@
 package com.automationhub.commerce;
 
-import com.automationhub.config.CommerceProperties;
-import com.automationhub.dto.CommerceRequest;
-import com.automationhub.placeorder.OccTraffic;
+import com.automationhub.orderoperations.batch.OccTraffic;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -279,6 +277,25 @@ public class CagCommerceClient {
                 + "?lang=" + encodeQuery(occLang(target))
                 + "&fields=" + encodeQuery(occFields(target, fields));
         return read(get(URI.create(url), token));
+    }
+
+    public JsonNode productOffers(CommerceProperties.Target target, String token, String productCode) {
+        String url = ws(target, "/products/" + encodePath(productCode) + "/offers")
+                + "?lang=" + encodeQuery(occLang(target))
+                + "&fields=FULL";
+        return read(get(URI.create(url), token));
+    }
+
+    public JsonNode selectedVariant(CommerceProperties.Target target, String token, String productCode) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, "/products/" + encodePath(productCode) + "/selectedVariant"))
+                .queryParam("lang", occLang(target))
+                .queryParam("fields", "FULL")
+                .queryParam("collectionTypes", "ARRIVAL", "DEPARTURE", "HOMEDELIVERYTRAVELLER",
+                        "HOMEDELIVERYNONTRAVELLER", "LANDSIDE")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
     }
 
     public JsonNode createCart(CommerceProperties.Target target, String token, String userId) {
@@ -628,7 +645,32 @@ public class CagCommerceClient {
                 .encode()
                 .build()
                 .toUri();
-        return read(get(uri, token));
+        try {
+            return read(get(uri, token));
+        } catch (CommerceException exception) {
+            if (isShopTogetherDisabled(exception)) {
+                return disabledShopTogetherStatus();
+            }
+            throw exception;
+        }
+    }
+
+    static boolean isShopTogetherDisabled(CommerceException exception) {
+        String message = exception == null ? null : exception.getMessage();
+        return message != null && message.contains("shoptogether.disabled");
+    }
+
+    private ObjectNode disabledShopTogetherStatus() {
+        ObjectNode status = objectMapper.createObjectNode();
+        status.put("shopTogetherEnabled", false);
+        status.put("shopTogetherActive", false);
+        status.put("hasWeShopCart", false);
+        status.put("hasWeShop", false);
+        status.put("shopper", false);
+        status.put("staffUser", false);
+        status.put("status", "DISABLED");
+        status.put("message", "shoptogether.disabled");
+        return status;
     }
 
     public JsonNode addEntry(CommerceProperties.Target target, String token, String userId, String cartId,
@@ -1009,6 +1051,37 @@ public class CagCommerceClient {
     public JsonNode preparePayment(CommerceProperties.Target target, String token, String userId, String cartId,
                                    LinkedMultiValueMap<String, String> form) {
         return read(postFormAuth(ws(target, users(userId) + "/carts/" + cartId + "/preparePaymentRequest"), token, form));
+    }
+
+    /** OCC PaymentModesController.getSupportedPayments — savedCards for the signed-in customer. */
+    public JsonNode paymentPageDetails(CommerceProperties.Target target, String token, String userId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/paymentmodes/getPaymentPageDetails"))
+                .queryParam("fields", "FULL")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    /** OCC PaymentDetailsController.getPaymentDetailsList for cards marked saved. */
+    public JsonNode savedPaymentDetails(CommerceProperties.Target target, String token, String userId) {
+        URI uri = UriComponentsBuilder.fromUriString(ws(target, users(userId) + "/paymentdetails"))
+                .queryParam("saved", true)
+                .queryParam("fields", "FULL")
+                .encode()
+                .build()
+                .toUri();
+        return read(get(uri, token));
+    }
+
+    /** OCC PaymentDetailsController.removePaymentDetails — deletes the saved card and its 2C2P token. */
+    public void removePaymentDetails(CommerceProperties.Target target, String token, String userId, String paymentDetailsId) {
+        URI uri = UriComponentsBuilder.fromUriString(
+                        ws(target, users(userId) + "/paymentdetails/" + paymentDetailsId))
+                .encode()
+                .build()
+                .toUri();
+        delete(uri, token);
     }
 
     public JsonNode messageRelay(String invoiceId) {
@@ -1579,7 +1652,11 @@ public class CagCommerceClient {
         } catch (RestClientResponseException e) {
             OccTraffic.emit(method, url, request, summarizeOccError(e.getStatusCode().value() + " " + e.getResponseBodyAsString()),
                     e.getStatusCode().value(), ms(started), e.getMessage());
-            log.error("OCC {} {} -> {}", method, redactUrl(url), e.getStatusCode().value());
+            if (isShopTogetherDisabledResponse(e)) {
+                log.debug("OCC {} {} -> Shop Together is disabled", method, redactUrl(url));
+            } else {
+                log.error("OCC {} {} -> {}", method, redactUrl(url), e.getStatusCode().value());
+            }
             throw wrap(e);
         } catch (RestClientException e) {
             OccTraffic.emit(method, url, request, null, 0, ms(started), e.getMessage());
@@ -1651,6 +1728,11 @@ public class CagCommerceClient {
 
     private String encodePath(String value) {
         return encodeQuery(value).replace("+", "%20");
+    }
+
+    private static boolean isShopTogetherDisabledResponse(RestClientResponseException exception) {
+        String body = exception.getResponseBodyAsString();
+        return exception.getStatusCode().value() == 503 && body != null && body.contains("shoptogether.disabled");
     }
 
     public CommerceException wrap(RestClientResponseException e) {

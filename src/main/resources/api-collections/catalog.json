@@ -1,133 +1,129 @@
 {
   "version" : 1,
   "source" : "Consolidated from local Postman (OCC, MW, TREX, Atlas/SkyTrax, Distance). Invalid/bank/copy/prod-destructive/huge-blob requests dropped. Secrets replaced with {{variables}}.",
-  "environments" : [
-    {
-      "id" : "local",
-      "name" : "Local Hybris",
-      "variables" : {
-        "occBase" : "https://localhost:9002",
-        "occWs" : "https://localhost:9002/cagcommercewebservices/v2",
-        "client_id" : "cag_trusted_client",
-        "client_secret" : "{{client_secret}}",
-        "userId" : "{{userId}}",
-        "_encodedUid" : "{{userId}}",
-        "_cartId" : "{{cartId}}",
-        "access_token" : "{{token}}",
-        "offerIds" : "offer_2251",
-        "checkoutType" : "ARRIVAL",
-        "mwBase" : "https://api-uat.changiairport.com/fulfilment",
-        "inventoryBase" : "https://api-uat.changiairport.com/inventory",
-        "trexGraphqlUrl" : "https://sxmnyr5uybacpo7ltlzzrjpjxy.appsync-api.ap-southeast-1.amazonaws.com/graphql",
-        "trexProductBase" : "http://localhost:8082",
-        "trexOrderBase" : "http://localhost:8084",
-        "trexUserBase" : "http://localhost:8080",
-        "trexMerchantBase" : "http://localhost:8081",
-        "trexCommonsBase" : "http://localhost:8086",
-        "mwLocalBase" : "http://localhost:8081",
-        "atlasBase" : "https://atlasapi-dev.changirewards.com",
-        "distanceBase" : "{{distanceBase}}",
-        "productCode" : "offer_2251",
-        "_flightNumber" : "SQ221",
-        "_flightDate" : "2026-11-01",
-        "_scheduledDate" : "2026-11-01T18:20:00",
-        "flightType" : "ARRIVAL",
-        "paymentType" : "creditcard",
-        "encryptedValue" : "",
-        "maskedCardNumber" : "555555XXXXXX4444",
-        "expMonthCardInfo" : "1",
-        "expYearCardInfo" : "2030",
-        "cardHolderName" : "Test",
-        "_paymentResponse" : "",
-        "_firstName" : "Vinay",
-        "_lastName" : "Hub",
-        "wechat_client_id" : "",
-        "wechat_client_secret" : ""
-      }
-    },
-    {
-      "id" : "uat",
-      "name" : "UAT",
-      "variables" : {
-        "occBase" : "https://api-sap-uat.ishopchangi.com",
-        "occWs" : "https://api-sap-uat.ishopchangi.com/cagcommercewebservices/v2",
-        "client_id" : "cag_trusted_client",
-        "client_secret" : "{{client_secret}}",
-        "userId" : "{{userId}}",
-        "_encodedUid" : "{{userId}}",
-        "_cartId" : "{{cartId}}",
-        "access_token" : "{{token}}",
-        "offerIds" : "offer_23136",
-        "checkoutType" : "ARRIVAL",
-        "mwBase" : "https://api-uat.changiairport.com/fulfilment",
-        "inventoryBase" : "https://api-uat.changiairport.com/inventory",
-        "trexGraphqlUrl" : "https://sxmnyr5uybacpo7ltlzzrjpjxy.appsync-api.ap-southeast-1.amazonaws.com/graphql",
-        "trexProductBase" : "http://localhost:8082",
-        "trexOrderBase" : "http://localhost:8084",
-        "trexUserBase" : "http://localhost:8080",
-        "trexMerchantBase" : "http://localhost:8081",
-        "trexCommonsBase" : "http://localhost:8086",
-        "mwLocalBase" : "http://localhost:8081",
-        "atlasBase" : "https://atlasapi-dev.changirewards.com",
-        "miraklBase" : "https://sb-uat-ishopchangi.mirakl.net",
-        "distanceBase" : "{{distanceBase}}",
-        "productCode" : "offer_23136",
-        "_flightNumber" : "SQ221",
-        "_flightDate" : "2026-11-01",
-        "_scheduledDate" : "2026-11-01T18:20:00",
-        "flightType" : "ARRIVAL",
-        "paymentType" : "creditcard",
-        "encryptedValue" : "",
-        "maskedCardNumber" : "555555XXXXXX4444",
-        "expMonthCardInfo" : "1",
-        "expYearCardInfo" : "2030",
-        "cardHolderName" : "Test",
-        "_paymentResponse" : "",
-        "_firstName" : "Vinay",
-        "_lastName" : "Hub",
-        "wechat_client_id" : "",
-        "wechat_client_secret" : ""
-      }
-    },
-    {
-      "id" : "sit",
-      "name" : "SIT / DEV",
-      "variables" : {
-        "occBase" : "https://api-sap-dev.ishopchangi.com",
-        "occWs" : "https://api-sap-dev.ishopchangi.com/cagcommercewebservices/v2",
-        "client_id" : "cag_trusted_client",
-        "client_secret" : "{{client_secret}}",
-        "userId" : "{{userId}}",
-        "_encodedUid" : "{{userId}}",
-        "_cartId" : "{{cartId}}",
-        "access_token" : "{{token}}",
-        "offerIds" : "offer_37002",
-        "checkoutType" : "ARRIVAL",
-        "mwBase" : "https://api-dev.changiairport.com/fulfilment",
-        "inventoryBase" : "https://api-dev.changiairport.com/inventory",
-        "trexGraphqlUrl" : "https://mfwku3q6ufeutpu7hw3c6snsiq.appsync-api.ap-southeast-1.amazonaws.com/graphql",
-        "trexProductBase" : "http://localhost:8082",
-        "trexOrderBase" : "http://localhost:8084",
-        "atlasBase" : "https://atlasapi-dev.changirewards.com",
-        "productCode" : "offer_37002",
-        "_flightNumber" : "SQ221",
-        "_flightDate" : "2026-11-01",
-        "_scheduledDate" : "2026-11-01T18:20:00",
-        "flightType" : "ARRIVAL",
-        "paymentType" : "creditcard",
-        "encryptedValue" : "",
-        "maskedCardNumber" : "555555XXXXXX4444",
-        "expMonthCardInfo" : "1",
-        "expYearCardInfo" : "2030",
-        "cardHolderName" : "Test",
-        "_paymentResponse" : "",
-        "_firstName" : "Vinay",
-        "_lastName" : "Hub",
-        "wechat_client_id" : "",
-        "wechat_client_secret" : ""
-      }
+  "environments" : [ {
+    "id" : "local",
+    "name" : "Local Hybris",
+    "variables" : {
+      "occBase" : "https://localhost:9002",
+      "occWs" : "https://localhost:9002/cagcommercewebservices/v2",
+      "client_id" : "cag_trusted_client",
+      "client_secret" : "{{client_secret}}",
+      "userId" : "{{userId}}",
+      "_encodedUid" : "{{userId}}",
+      "_cartId" : "{{cartId}}",
+      "access_token" : "{{token}}",
+      "offerIds" : "offer_2251",
+      "checkoutType" : "ARRIVAL",
+      "mwBase" : "https://api-uat.changiairport.com/fulfilment",
+      "inventoryBase" : "https://api-uat.changiairport.com/inventory",
+      "trexGraphqlUrl" : "https://sxmnyr5uybacpo7ltlzzrjpjxy.appsync-api.ap-southeast-1.amazonaws.com/graphql",
+      "trexProductBase" : "http://localhost:8082",
+      "trexOrderBase" : "http://localhost:8084",
+      "trexUserBase" : "http://localhost:8080",
+      "trexMerchantBase" : "http://localhost:8081",
+      "trexCommonsBase" : "http://localhost:8086",
+      "mwLocalBase" : "http://localhost:8081",
+      "atlasBase" : "https://atlasapi-dev.changirewards.com",
+      "distanceBase" : "{{distanceBase}}",
+      "productCode" : "offer_2251",
+      "_flightNumber" : "SQ221",
+      "_flightDate" : "2026-11-01",
+      "_scheduledDate" : "2026-11-01T18:20:00",
+      "flightType" : "ARRIVAL",
+      "paymentType" : "creditcard",
+      "encryptedValue" : "",
+      "maskedCardNumber" : "555555XXXXXX4444",
+      "expMonthCardInfo" : "1",
+      "expYearCardInfo" : "2030",
+      "cardHolderName" : "Test",
+      "_paymentResponse" : "",
+      "_firstName" : "Vinay",
+      "_lastName" : "Hub",
+      "wechat_client_id" : "",
+      "wechat_client_secret" : ""
     }
-  ],
+  }, {
+    "id" : "uat",
+    "name" : "UAT",
+    "variables" : {
+      "occBase" : "https://api-sap-uat.ishopchangi.com",
+      "occWs" : "https://api-sap-uat.ishopchangi.com/cagcommercewebservices/v2",
+      "client_id" : "cag_trusted_client",
+      "client_secret" : "{{client_secret}}",
+      "userId" : "{{userId}}",
+      "_encodedUid" : "{{userId}}",
+      "_cartId" : "{{cartId}}",
+      "access_token" : "{{token}}",
+      "offerIds" : "offer_23136",
+      "checkoutType" : "ARRIVAL",
+      "mwBase" : "https://api-uat.changiairport.com/fulfilment",
+      "inventoryBase" : "https://api-uat.changiairport.com/inventory",
+      "trexGraphqlUrl" : "https://sxmnyr5uybacpo7ltlzzrjpjxy.appsync-api.ap-southeast-1.amazonaws.com/graphql",
+      "trexProductBase" : "http://localhost:8082",
+      "trexOrderBase" : "http://localhost:8084",
+      "trexUserBase" : "http://localhost:8080",
+      "trexMerchantBase" : "http://localhost:8081",
+      "trexCommonsBase" : "http://localhost:8086",
+      "mwLocalBase" : "http://localhost:8081",
+      "atlasBase" : "https://atlasapi-dev.changirewards.com",
+      "miraklBase" : "https://sb-uat-ishopchangi.mirakl.net",
+      "distanceBase" : "{{distanceBase}}",
+      "productCode" : "offer_23136",
+      "_flightNumber" : "SQ221",
+      "_flightDate" : "2026-11-01",
+      "_scheduledDate" : "2026-11-01T18:20:00",
+      "flightType" : "ARRIVAL",
+      "paymentType" : "creditcard",
+      "encryptedValue" : "",
+      "maskedCardNumber" : "555555XXXXXX4444",
+      "expMonthCardInfo" : "1",
+      "expYearCardInfo" : "2030",
+      "cardHolderName" : "Test",
+      "_paymentResponse" : "",
+      "_firstName" : "Vinay",
+      "_lastName" : "Hub",
+      "wechat_client_id" : "",
+      "wechat_client_secret" : ""
+    }
+  }, {
+    "id" : "sit",
+    "name" : "SIT / DEV",
+    "variables" : {
+      "occBase" : "https://api-sap-dev.ishopchangi.com",
+      "occWs" : "https://api-sap-dev.ishopchangi.com/cagcommercewebservices/v2",
+      "client_id" : "cag_trusted_client",
+      "client_secret" : "{{client_secret}}",
+      "userId" : "{{userId}}",
+      "_encodedUid" : "{{userId}}",
+      "_cartId" : "{{cartId}}",
+      "access_token" : "{{token}}",
+      "offerIds" : "offer_37002",
+      "checkoutType" : "ARRIVAL",
+      "mwBase" : "https://api-dev.changiairport.com/fulfilment",
+      "inventoryBase" : "https://api-dev.changiairport.com/inventory",
+      "trexGraphqlUrl" : "https://mfwku3q6ufeutpu7hw3c6snsiq.appsync-api.ap-southeast-1.amazonaws.com/graphql",
+      "trexProductBase" : "http://localhost:8082",
+      "trexOrderBase" : "http://localhost:8084",
+      "atlasBase" : "https://atlasapi-dev.changirewards.com",
+      "productCode" : "offer_37002",
+      "_flightNumber" : "SQ221",
+      "_flightDate" : "2026-11-01",
+      "_scheduledDate" : "2026-11-01T18:20:00",
+      "flightType" : "ARRIVAL",
+      "paymentType" : "creditcard",
+      "encryptedValue" : "",
+      "maskedCardNumber" : "555555XXXXXX4444",
+      "expMonthCardInfo" : "1",
+      "expYearCardInfo" : "2030",
+      "cardHolderName" : "Test",
+      "_paymentResponse" : "",
+      "_firstName" : "Vinay",
+      "_lastName" : "Hub",
+      "wechat_client_id" : "",
+      "wechat_client_secret" : ""
+    }
+  } ],
   "collections" : [ {
     "id" : "hub",
     "name" : "Hub",
@@ -135,922 +131,856 @@
     "base_url" : "",
     "kind" : "hub",
     "environment_id" : "uat",
-    "requests" : [
-      {
-        "id" : "hub-commerce-token-isc-post",
-        "folder" : "1. Token",
-        "name" : "ISC token",
-        "method" : "POST",
-        "path" : "/api/commerce/token",
-        "url" : "/api/commerce/token",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"channel\" : \"isc\",\n  \"lang\" : \"en\"\n}",
-        "description" : "Guest/app token for iShop (ISC). Hybris reads channel from this OAuth client. Send stores {{token}} for Search and the rest of this page.",
-        "expected_status" : 200
+    "requests" : [ {
+      "id" : "hub-commerce-token-isc-post",
+      "folder" : "1. Token",
+      "name" : "ISC token",
+      "method" : "POST",
+      "path" : "/api/commerce/token",
+      "url" : "/api/commerce/token",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-token-wechat-post",
-        "folder" : "1. Token",
-        "name" : "WeChat token",
-        "method" : "POST",
-        "path" : "/api/commerce/token",
-        "url" : "/api/commerce/token",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"channel\" : \"wechat\",\n  \"lang\" : \"zh\"\n}",
-        "description" : "Guest/app token for WeChat Mini (WCMP). Same host as ISC; different OCC client_id. Send replaces {{token}} for later requests.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"channel\" : \"isc\",\n  \"lang\" : \"en\"\n}",
+      "description" : "Guest/app token for iShop (ISC). Hybris reads channel from this OAuth client. Send stores {{token}} for Search and the rest of this page.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-token-wechat-post",
+      "folder" : "1. Token",
+      "name" : "WeChat token",
+      "method" : "POST",
+      "path" : "/api/commerce/token",
+      "url" : "/api/commerce/token",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-search-post",
-        "folder" : "2. Search",
-        "name" : "Search products",
-        "method" : "POST",
-        "path" : "/api/commerce/search",
-        "url" : "/api/commerce/search",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"query\" : \"{{search_query}}\",\n  \"currentPage\" : 0,\n  \"pageSize\" : 20,\n  \"fields\" : \"{{fields}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"channel\" : \"wechat\",\n  \"lang\" : \"zh\"\n}",
+      "description" : "Guest/app token for WeChat Mini (WCMP). Same host as ISC; different OCC client_id. Send replaces {{token}} for later requests.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-search-post",
+      "folder" : "2. Search",
+      "name" : "Search products",
+      "method" : "POST",
+      "path" : "/api/commerce/search",
+      "url" : "/api/commerce/search",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-products-post",
-        "folder" : "3. PDP",
-        "name" : "Product by code",
-        "method" : "POST",
-        "path" : "/api/commerce/products",
-        "url" : "/api/commerce/products",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"productCode\" : \"{{productCode}}\",\n  \"fields\" : \"{{fields}}\"\n}",
-        "description" : "PDP. productCode is an MP / variant / offer code.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"query\" : \"{{search_query}}\",\n  \"currentPage\" : 0,\n  \"pageSize\" : 20,\n  \"fields\" : \"{{fields}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-products-post",
+      "folder" : "3. PDP",
+      "name" : "Product by code",
+      "method" : "POST",
+      "path" : "/api/commerce/products",
+      "url" : "/api/commerce/products",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-post",
-        "folder" : "4. Cart",
-        "name" : "Create cart",
-        "method" : "POST",
-        "path" : "/api/commerce/carts",
-        "url" : "/api/commerce/carts",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"productCode\" : \"{{productCode}}\",\n  \"fields\" : \"{{fields}}\"\n}",
+      "description" : "PDP. productCode is an MP / variant / offer code.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-post",
+      "folder" : "4. Cart",
+      "name" : "Create cart",
+      "method" : "POST",
+      "path" : "/api/commerce/carts",
+      "url" : "/api/commerce/carts",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-get-post",
-        "folder" : "4. Cart",
-        "name" : "Get cart",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/get",
-        "url" : "/api/commerce/carts/get",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"fields\" : \"{{fields}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-get-post",
+      "folder" : "4. Cart",
+      "name" : "Get cart",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/get",
+      "url" : "/api/commerce/carts/get",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-entries-post",
-        "folder" : "4. Cart",
-        "name" : "Add offer",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/entries",
-        "url" : "/api/commerce/carts/entries",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"productCode\" : \"{{productCode}}\",\n  \"quantity\" : 1,\n  \"checkoutType\" : \"{{checkoutType}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"fields\" : \"{{fields}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-entries-post",
+      "folder" : "4. Cart",
+      "name" : "Add offer",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/entries",
+      "url" : "/api/commerce/carts/entries",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-vouchers-post",
-        "folder" : "4. Cart",
-        "name" : "Apply voucher",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/vouchers",
-        "url" : "/api/commerce/carts/vouchers",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"voucherId\" : \"{{voucherId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"productCode\" : \"{{productCode}}\",\n  \"quantity\" : 1,\n  \"checkoutType\" : \"{{checkoutType}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-vouchers-post",
+      "folder" : "4. Cart",
+      "name" : "Apply voucher",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/vouchers",
+      "url" : "/api/commerce/carts/vouchers",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-flights-search-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Find flight",
-        "method" : "POST",
-        "path" : "/api/commerce/flights/search",
-        "url" : "/api/commerce/flights/search",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"flightType\" : \"ARRIVAL\",\n  \"flightNumber\" : \"{{_flightNumber}}\",\n  \"formattedDate\" : \"{{_flightDate}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"voucherId\" : \"{{voucherId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-flights-search-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Find flight",
+      "method" : "POST",
+      "path" : "/api/commerce/flights/search",
+      "url" : "/api/commerce/flights/search",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-flights-save-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save flight",
-        "method" : "POST",
-        "path" : "/api/commerce/flights/save",
-        "url" : "/api/commerce/flights/save",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"flightType\" : \"ARRIVAL\",\n  \"flightNumber\" : \"{{_flightNumber}}\",\n  \"scheduledTime\" : \"{{_scheduledDate}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"flightType\" : \"ARRIVAL\",\n  \"flightNumber\" : \"{{_flightNumber}}\",\n  \"formattedDate\" : \"{{_flightDate}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-flights-save-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save flight",
+      "method" : "POST",
+      "path" : "/api/commerce/flights/save",
+      "url" : "/api/commerce/flights/save",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-delivery-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Delivery options",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/delivery",
-        "url" : "/api/commerce/carts/delivery",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : "OCC GET /{cartId}/getDeliveryOptions. Mixed carts return shippingOptions[] (one row per shipping mode) plus collectionDetails[] for landside.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"flightType\" : \"ARRIVAL\",\n  \"flightNumber\" : \"{{_flightNumber}}\",\n  \"scheduledTime\" : \"{{_scheduledDate}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-delivery-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Delivery options",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/delivery",
+      "url" : "/api/commerce/carts/delivery",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-address-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Create delivery address",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/address",
-        "url" : "/api/commerce/carts/address",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"firstName\" : \"{{_firstName}}\",\n  \"lastName\" : \"{{_lastName}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : "OCC GET /{cartId}/getDeliveryOptions. Mixed carts return shippingOptions[] (one row per shipping mode) plus collectionDetails[] for landside.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-address-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Create delivery address",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/address",
+      "url" : "/api/commerce/carts/address",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-delivery-save-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save delivery details",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/delivery/save",
-        "url" : "/api/commerce/carts/delivery/save",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"delivery\" : {\n    \"addressId\" : \"{{_addressId}}\",\n    \"shippingOptions\" : [\n      {\n        \"code\" : \"STANDARD\",\n        \"deliveryDetail\" : {\n          \"code\" : \"REGULAR\",\n          \"deliveryDate\" : \"2026-11-05T00:00:00\"\n        }\n      },\n      {\n        \"code\" : \"EXPRESS\",\n        \"deliveryDetail\" : {\n          \"code\" : \"NEXTDAY\",\n          \"deliveryDate\" : \"2026-11-02T00:00:00\",\n          \"deliverySlot\" : \"SLOT1\"\n        }\n      }\n    ]\n  }\n}",
-        "description" : "OCC POST /{cartId}/saveDeliveryDetails. Send one shippingOptions row per getDeliveryOptions shipping mode. Hub fills any missing live modes. Landside is a different save.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"firstName\" : \"{{_firstName}}\",\n  \"lastName\" : \"{{_lastName}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-delivery-save-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save delivery details",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/delivery/save",
+      "url" : "/api/commerce/carts/delivery/save",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-collection-save-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save landside / collection",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/collection/save",
-        "url" : "/api/commerce/carts/collection/save",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"collection\" : {\n    \"code\" : \"Jewel L1 Collection Center\",\n    \"collectionDate\" : \"2024-12-20T00:00:00\",\n    \"collectionSlot\" : \"Collection slot1\",\n    \"contactNumber\" : \"81212447\"\n  }\n}",
-        "description" : "OCC POST /{cartId}/saveLandsideDeliveryInfo. Separate from saveDeliveryDetails. Values map from getDeliveryOptions collectionDetails.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"delivery\" : {\n    \"addressId\" : \"{{_addressId}}\",\n    \"shippingOptions\" : [\n      {\n        \"code\" : \"STANDARD\",\n        \"deliveryDetail\" : {\n          \"code\" : \"REGULAR\",\n          \"deliveryDate\" : \"2026-11-05T00:00:00\"\n        }\n      },\n      {\n        \"code\" : \"EXPRESS\",\n        \"deliveryDetail\" : {\n          \"code\" : \"NEXTDAY\",\n          \"deliveryDate\" : \"2026-11-02T00:00:00\",\n          \"deliverySlot\" : \"SLOT1\"\n        }\n      }\n    ]\n  }\n}",
+      "description" : "OCC POST /{cartId}/saveDeliveryDetails. Send one shippingOptions row per getDeliveryOptions shipping mode. Hub fills any missing live modes. Landside is a different save.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-collection-save-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save landside / collection",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/collection/save",
+      "url" : "/api/commerce/carts/collection/save",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-validate-post",
-        "folder" : "6. Validate",
-        "name" : "Validate cart",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/validate",
-        "url" : "/api/commerce/carts/validate",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"collection\" : {\n    \"code\" : \"Jewel L1 Collection Center\",\n    \"collectionDate\" : \"2024-12-20T00:00:00\",\n    \"collectionSlot\" : \"Collection slot1\",\n    \"contactNumber\" : \"81212447\"\n  }\n}",
+      "description" : "OCC POST /{cartId}/saveLandsideDeliveryInfo. Separate from saveDeliveryDetails. Values map from getDeliveryOptions collectionDetails.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-validate-post",
+      "folder" : "6. Validate",
+      "name" : "Validate cart",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/validate",
+      "url" : "/api/commerce/carts/validate",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-rewards-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "CR details",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/rewards",
-        "url" : "/api/commerce/carts/rewards",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : "Changi Reward balance + cart earn (crPoints).",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-rewards-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "CR details",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/rewards",
+      "url" : "/api/commerce/carts/rewards",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-rewards-cr-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Apply CR points",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/rewards/cr",
-        "url" : "/api/commerce/carts/rewards/cr",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"redemptionValue\" : 1\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : "Changi Reward balance + cart earn (crPoints).",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-rewards-cr-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Apply CR points",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/rewards/cr",
+      "url" : "/api/commerce/carts/rewards/cr",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-rewards-cr-reset-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Reset CR points",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/rewards/cr/reset",
-        "url" : "/api/commerce/carts/rewards/cr/reset",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"redemptionValue\" : 1\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-rewards-cr-reset-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Reset CR points",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/rewards/cr/reset",
+      "url" : "/api/commerce/carts/rewards/cr/reset",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-rewards-evs-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Apply SkyTrax",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/rewards/evs",
-        "url" : "/api/commerce/carts/rewards/evs",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-rewards-evs-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Apply SkyTrax",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/rewards/evs",
+      "url" : "/api/commerce/carts/rewards/evs",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-carts-rewards-evs-redeem-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Redeem SkyTrax voucher",
-        "method" : "POST",
-        "path" : "/api/commerce/carts/rewards/evs/redeem",
-        "url" : "/api/commerce/carts/rewards/evs/redeem",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : "Call before preparePayment / zero placeOrder if SkyTrax is applied.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-carts-rewards-evs-redeem-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Redeem SkyTrax voucher",
+      "method" : "POST",
+      "path" : "/api/commerce/carts/rewards/evs/redeem",
+      "url" : "/api/commerce/carts/rewards/evs/redeem",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-payment-prepare-post",
-        "folder" : "8. Payment",
-        "name" : "Prepare payment (2C2P)",
-        "method" : "POST",
-        "path" : "/api/commerce/payment/prepare",
-        "url" : "/api/commerce/payment/prepare",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"paymentType\" : \"CREDIT_CARD\"\n}",
-        "description" : "Builds 2C2P payload from the OCC cart. Do not send PAN. Paste encryptedValue from Checkout 3 if the hub asks for it.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : "Call before preparePayment / zero placeOrder if SkyTrax is applied.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-payment-prepare-post",
+      "folder" : "8. Payment",
+      "name" : "Prepare payment (2C2P)",
+      "method" : "POST",
+      "path" : "/api/commerce/payment/prepare",
+      "url" : "/api/commerce/payment/prepare",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-orders-place-post",
-        "folder" : "8. Payment",
-        "name" : "Place order (zero payable)",
-        "method" : "POST",
-        "path" : "/api/commerce/orders/place",
-        "url" : "/api/commerce/orders/place",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : "OCC OrdersController.placeOrder when amount payable is 0. Not 2C2P backEndPlaceOrder.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"paymentType\" : \"CREDIT_CARD\"\n}",
+      "description" : "Builds 2C2P payload from the OCC cart. Do not send PAN. Paste encryptedValue from Checkout 3 if the hub asks for it.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-orders-place-post",
+      "folder" : "8. Payment",
+      "name" : "Place order (zero payable)",
+      "method" : "POST",
+      "path" : "/api/commerce/orders/place",
+      "url" : "/api/commerce/orders/place",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-payment-relay-post",
-        "folder" : "8. Payment",
-        "name" : "2C2P message relay",
-        "method" : "POST",
-        "path" : "/api/commerce/payment/relay",
-        "url" : "/api/commerce/payment/relay",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"invoiceId\" : \"{{invoiceNo}}\"\n}",
-        "description" : "Hub Lambda after 2C2P/Atome. Paste invoiceNo from the bank return.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : "OCC OrdersController.placeOrder when amount payable is 0. Not 2C2P backEndPlaceOrder.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-payment-relay-post",
+      "folder" : "8. Payment",
+      "name" : "2C2P message relay",
+      "method" : "POST",
+      "path" : "/api/commerce/payment/relay",
+      "url" : "/api/commerce/payment/relay",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-orders-validate-post",
-        "folder" : "8. Payment",
-        "name" : "2C2P callback (frontEndValidate)",
-        "method" : "POST",
-        "path" : "/api/commerce/orders/validate",
-        "url" : "/api/commerce/orders/validate",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"paymentResponse\" : \"{{_paymentResponse}}\"\n}",
-        "description" : "Paste the 2C2P payment response. Not a fake bank.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"invoiceId\" : \"{{invoiceNo}}\"\n}",
+      "description" : "Hub Lambda after 2C2P/Atome. Paste invoiceNo from the bank return.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-orders-validate-post",
+      "folder" : "8. Payment",
+      "name" : "2C2P callback (frontEndValidate)",
+      "method" : "POST",
+      "path" : "/api/commerce/orders/validate",
+      "url" : "/api/commerce/orders/validate",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-orders-check-post",
-        "folder" : "8. Payment",
-        "name" : "Check order",
-        "method" : "POST",
-        "path" : "/api/commerce/orders/check",
-        "url" : "/api/commerce/orders/check",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\",\n  \"paymentResponse\" : \"{{_paymentResponse}}\"\n}",
+      "description" : "Paste the 2C2P payment response. Not a fake bank.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-orders-check-post",
+      "folder" : "8. Payment",
+      "name" : "Check order",
+      "method" : "POST",
+      "path" : "/api/commerce/orders/check",
+      "url" : "/api/commerce/orders/check",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-auth-login-post",
-        "folder" : "9. Hub",
-        "name" : "Login",
-        "method" : "POST",
-        "path" : "/api/auth/login",
-        "url" : "/api/auth/login",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"email\" : \"ui@local.test\",\n  \"password\" : \"Passw0rd!\"\n}",
-        "description" : "Hub JWT. Register first if needed.",
-        "expected_status" : 200
+      "body" : "{\n  \"env\" : \"{{env}}\",\n  \"token\" : \"{{token}}\",\n  \"channel\" : \"{{channel}}\",\n  \"lang\" : \"{{lang}}\",\n  \"userId\" : \"{{userId}}\",\n  \"cartId\" : \"{{cartId}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-auth-login-post",
+      "folder" : "9. Hub",
+      "name" : "Login",
+      "method" : "POST",
+      "path" : "/api/auth/login",
+      "url" : "/api/auth/login",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-auth-register-post",
-        "folder" : "9. Hub",
-        "name" : "Register",
-        "method" : "POST",
-        "path" : "/api/auth/register",
-        "url" : "/api/auth/register",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : "{\n  \"name\" : \"BCRS UI\",\n  \"email\" : \"ui@local.test\",\n  \"password\" : \"Passw0rd!\",\n  \"role\" : \"ADMIN\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"email\" : \"ui@local.test\",\n  \"password\" : \"Passw0rd!\"\n}",
+      "description" : "Hub JWT. Register first if needed.",
+      "expected_status" : 200
+    }, {
+      "id" : "hub-auth-register-post",
+      "folder" : "9. Hub",
+      "name" : "Register",
+      "method" : "POST",
+      "path" : "/api/auth/register",
+      "url" : "/api/auth/register",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-catalog-list-actions-get",
-        "folder" : "9. Hub",
-        "name" : "List actions",
-        "method" : "GET",
-        "path" : "/api/actions",
-        "url" : "/api/actions",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"name\" : \"BCRS UI\",\n  \"email\" : \"ui@local.test\",\n  \"password\" : \"Passw0rd!\",\n  \"role\" : \"ADMIN\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-catalog-list-actions-get",
+      "folder" : "9. Hub",
+      "name" : "List actions",
+      "method" : "GET",
+      "path" : "/api/actions",
+      "url" : "/api/actions",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-catalog-list-suites-get",
-        "folder" : "9. Hub",
-        "name" : "List suites",
-        "method" : "GET",
-        "path" : "/api/suites",
-        "url" : "/api/suites",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-catalog-list-suites-get",
+      "folder" : "9. Hub",
+      "name" : "List suites",
+      "method" : "GET",
+      "path" : "/api/suites",
+      "url" : "/api/suites",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-runs-list-runs-get",
-        "folder" : "9. Hub",
-        "name" : "List runs",
-        "method" : "GET",
-        "path" : "/api/runs",
-        "url" : "/api/runs",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-runs-list-runs-get",
+      "folder" : "9. Hub",
+      "name" : "List runs",
+      "method" : "GET",
+      "path" : "/api/runs",
+      "url" : "/api/runs",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-commerce-occ-targets-get",
-        "folder" : "9. Hub",
-        "name" : "OCC targets",
-        "method" : "GET",
-        "path" : "/api/commerce/targets",
-        "url" : "/api/commerce/targets",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-commerce-occ-targets-get",
+      "folder" : "9. Hub",
+      "name" : "OCC targets",
+      "method" : "GET",
+      "path" : "/api/commerce/targets",
+      "url" : "/api/commerce/targets",
+      "headers" : {
+        "Content-Type" : "application/json"
       },
-      {
-        "id" : "hub-system-environments-get",
-        "folder" : "9. Hub",
-        "name" : "Environments",
-        "method" : "GET",
-        "path" : "/api/system/environments",
-        "url" : "/api/system/environments",
-        "headers" : {
-          "Content-Type" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
-      }
-    ]
-  },
-  {
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "hub-system-environments-get",
+      "folder" : "9. Hub",
+      "name" : "Environments",
+      "method" : "GET",
+      "path" : "/api/system/environments",
+      "url" : "/api/system/environments",
+      "headers" : {
+        "Content-Type" : "application/json"
+      },
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    } ]
+  }, {
     "id" : "occ",
     "name" : "OCC / iShop",
     "description" : "Direct Hybris OCC. Token folder is ISC vs WeChat only. Send on Token stores {{token}}; Search and later calls use the latest token. {{occWs}} follows the selected environment.",
     "base_url" : "{{occWs}}",
     "kind" : "proxy",
     "environment_id" : "uat",
-    "requests" : [
-      {
-        "id" : "occ-session-access-token-isc-post",
-        "folder" : "1. Token",
-        "name" : "ISC token",
-        "method" : "POST",
-        "path" : "{{occBase}}/defaultauthorizationserver/oauth/token?client_id={{client_id}}&client_secret={{client_secret}}&grant_type=client_credentials",
-        "url" : "{{occBase}}/defaultauthorizationserver/oauth/token?client_id={{client_id}}&client_secret={{client_secret}}&grant_type=client_credentials",
-        "headers" : {
-          "Content-Type" : "application/x-www-form-urlencoded"
-        },
-        "body" : "grant_type=client_credentials",
-        "description" : "iShop ISC guest/app token (cag_trusted_client). Send stores access_token as {{token}} for later OCC calls.",
-        "expected_status" : 200
+    "requests" : [ {
+      "id" : "occ-session-access-token-isc-post",
+      "folder" : "1. Token",
+      "name" : "ISC token",
+      "method" : "POST",
+      "path" : "{{occBase}}/defaultauthorizationserver/oauth/token?client_id={{client_id}}&client_secret={{client_secret}}&grant_type=client_credentials",
+      "url" : "{{occBase}}/defaultauthorizationserver/oauth/token?client_id={{client_id}}&client_secret={{client_secret}}&grant_type=client_credentials",
+      "headers" : {
+        "Content-Type" : "application/x-www-form-urlencoded"
       },
-      {
-        "id" : "occ-session-access-token-wechat-post",
-        "folder" : "1. Token",
-        "name" : "WeChat token",
-        "method" : "POST",
-        "path" : "{{occBase}}/authorizationserver/oauth/token?client_id={{wechat_client_id}}&client_secret={{wechat_client_secret}}&grant_type=client_credentials",
-        "url" : "{{occBase}}/authorizationserver/oauth/token?client_id={{wechat_client_id}}&client_secret={{wechat_client_secret}}&grant_type=client_credentials",
-        "headers" : {
-          "Content-Type" : "application/x-www-form-urlencoded"
-        },
-        "body" : "grant_type=client_credentials",
-        "description" : "WeChat Mini guest/app token. Different OCC client than ISC. Paste wechat_client_id / secret in the environment if empty. Send stores access_token as {{token}}.",
-        "expected_status" : 200
+      "body" : "grant_type=client_credentials",
+      "description" : "iShop ISC guest/app token (cag_trusted_client). Send stores access_token as {{token}} for later OCC calls.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-session-access-token-wechat-post",
+      "folder" : "1. Token",
+      "name" : "WeChat token",
+      "method" : "POST",
+      "path" : "{{occBase}}/authorizationserver/oauth/token?client_id={{wechat_client_id}}&client_secret={{wechat_client_secret}}&grant_type=client_credentials",
+      "url" : "{{occBase}}/authorizationserver/oauth/token?client_id={{wechat_client_id}}&client_secret={{wechat_client_secret}}&grant_type=client_credentials",
+      "headers" : {
+        "Content-Type" : "application/x-www-form-urlencoded"
       },
-      {
-        "id" : "occ-occ-search-products-get",
-        "folder" : "2. Search",
-        "name" : "Search products",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/products/search?lang=en&fields=FULL&catalogId=cagProductCatalog&catalogVersionId=Online&query={{search_query}}",
-        "url" : "{{occWs}}/cag/products/search?lang=en&fields=FULL&catalogId=cagProductCatalog&catalogVersionId=Online&query={{search_query}}",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "PLP. Shopper token is required on UAT (anonymous app token returns 401).",
-        "expected_status" : 200
+      "body" : "grant_type=client_credentials",
+      "description" : "WeChat Mini guest/app token. Different OCC client than ISC. Paste wechat_client_id / secret in the environment if empty. Send stores access_token as {{token}}.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-occ-search-products-get",
+      "folder" : "2. Search",
+      "name" : "Search products",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/products/search?lang=en&fields=FULL&catalogId=cagProductCatalog&catalogVersionId=Online&query={{search_query}}",
+      "url" : "{{occWs}}/cag/products/search?lang=en&fields=FULL&catalogId=cagProductCatalog&catalogVersionId=Online&query={{search_query}}",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-catalog-trex-shop-configuration-get",
-        "folder" : "2. Search",
-        "name" : "TREX shop configuration",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/trex/shopConfiguration",
-        "url" : "{{occWs}}/cag/trex/shopConfiguration",
-        "headers" : {
-          "Authorization" : "Bearer {{access_token}}",
-          "Accept" : "application/json"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : "PLP. Shopper token is required on UAT (anonymous app token returns 401).",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-catalog-trex-shop-configuration-get",
+      "folder" : "2. Search",
+      "name" : "TREX shop configuration",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/trex/shopConfiguration",
+      "url" : "{{occWs}}/cag/trex/shopConfiguration",
+      "headers" : {
+        "Authorization" : "Bearer {{access_token}}",
+        "Accept" : "application/json"
       },
-      {
-        "id" : "occ-pdp-product-by-code-get",
-        "folder" : "3. PDP",
-        "name" : "Product by code",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/products/{{productCode}}?lang=en&fields=FULL",
-        "url" : "{{occWs}}/cag/products/{{productCode}}?lang=en&fields=FULL",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "PDP. Collection points: traveller Departure → Arrival → Regular Delivery; non-traveller Regular Delivery → Landside.",
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-pdp-product-by-code-get",
+      "folder" : "3. PDP",
+      "name" : "Product by code",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/products/{{productCode}}?lang=en&fields=FULL",
+      "url" : "{{occWs}}/cag/products/{{productCode}}?lang=en&fields=FULL",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-customer-create-cart-registered-user-post",
-        "folder" : "4. Cart",
-        "name" : "Create cart (registered)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : "PDP. Collection points: traveller Departure → Arrival → Regular Delivery; non-traveller Regular Delivery → Landside.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-customer-create-cart-registered-user-post",
+      "folder" : "4. Cart",
+      "name" : "Create cart (registered)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-guest-create-cart-anonymous-post",
-        "folder" : "4. Cart",
-        "name" : "Create cart (anonymous)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/anonymous/carts",
-        "url" : "{{occWs}}/cag/users/anonymous/carts",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{access_token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-guest-create-cart-anonymous-post",
+      "folder" : "4. Cart",
+      "name" : "Create cart (anonymous)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/anonymous/carts",
+      "url" : "{{occWs}}/cag/users/anonymous/carts",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{access_token}}"
       },
-      {
-        "id" : "occ-customer-add-offers-to-cart-post",
-        "folder" : "4. Cart",
-        "name" : "Add offer (registered)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-customer-add-offers-to-cart-post",
+      "folder" : "4. Cart",
+      "name" : "Add offer (registered)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-guest-add-offers-to-cart-post",
-        "folder" : "4. Cart",
-        "name" : "Add offer (anonymous)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
-        "url" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{access_token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-guest-add-offers-to-cart-post",
+      "folder" : "4. Cart",
+      "name" : "Add offer (anonymous)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
+      "url" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/entries?codes={{offerIds}}&fields=FULL&qty=1&checkoutType={{checkoutType}}&lang=en",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{access_token}}"
       },
-      {
-        "id" : "occ-cart-get-current-cart-get",
-        "folder" : "4. Cart",
-        "name" : "Get current cart",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/current?fields=FULL&lang=en&refreshCart=false",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/current?fields=FULL&lang=en&refreshCart=false",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-cart-get-current-cart-get",
+      "folder" : "4. Cart",
+      "name" : "Get current cart",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/current?fields=FULL&lang=en&refreshCart=false",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/current?fields=FULL&lang=en&refreshCart=false",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-cart-get-cart-get",
-        "folder" : "4. Cart",
-        "name" : "Get cart by id",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}?fields=FULL&lang=en&refreshCart=false",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}?fields=FULL&lang=en&refreshCart=false",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-cart-get-cart-get",
+      "folder" : "4. Cart",
+      "name" : "Get cart by id",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}?fields=FULL&lang=en&refreshCart=false",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}?fields=FULL&lang=en&refreshCart=false",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-guest-replace-cart-guest-user-put",
-        "folder" : "4. Cart",
-        "name" : "Assign guest cart to user",
-        "method" : "PUT",
-        "path" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/uid?fields=FULL&lang=en&uid={{_encodedUid}}",
-        "url" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/uid?fields=FULL&lang=en&uid={{_encodedUid}}",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{access_token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-guest-replace-cart-guest-user-put",
+      "folder" : "4. Cart",
+      "name" : "Assign guest cart to user",
+      "method" : "PUT",
+      "path" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/uid?fields=FULL&lang=en&uid={{_encodedUid}}",
+      "url" : "{{occWs}}/cag/users/anonymous/carts/{{_guid}}/uid?fields=FULL&lang=en&uid={{_encodedUid}}",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{access_token}}"
       },
-      {
-        "id" : "occ-flight-find-arriving-get",
-        "folder" : "5. Flight & delivery",
-        "name" : "Find arriving flight",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/oag/searchArrivingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
-        "url" : "{{occWs}}/cag/oag/searchArrivingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-flight-find-arriving-get",
+      "folder" : "5. Flight & delivery",
+      "name" : "Find arriving flight",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/oag/searchArrivingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
+      "url" : "{{occWs}}/cag/oag/searchArrivingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-flight-find-departing-get",
-        "folder" : "5. Flight & delivery",
-        "name" : "Find departing flight",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/oag/searchDepartingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
-        "url" : "{{occWs}}/cag/oag/searchDepartingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-flight-find-departing-get",
+      "folder" : "5. Flight & delivery",
+      "name" : "Find departing flight",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/oag/searchDepartingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
+      "url" : "{{occWs}}/cag/oag/searchDepartingFlights?fields=DEFAULT&flightNumber={{_flightNumber}}&formattedDate={{_flightDate}}&pageNumber=1",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-flight-save-flight-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save flight",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveFlight?flightNumber={{_flightNumber}}&scheduledTime={{_scheduledDate}}&flightType={{flightType}}&lang=en&refreshCart=false",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveFlight?flightNumber={{_flightNumber}}&scheduledTime={{_scheduledDate}}&flightType={{flightType}}&lang=en&refreshCart=false",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-flight-save-flight-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save flight",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveFlight?flightNumber={{_flightNumber}}&scheduledTime={{_scheduledDate}}&flightType={{flightType}}&lang=en&refreshCart=false",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveFlight?flightNumber={{_flightNumber}}&scheduledTime={{_scheduledDate}}&flightType={{flightType}}&lang=en&refreshCart=false",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-delivery-get-delivery-options-get",
-        "folder" : "5. Flight & delivery",
-        "name" : "Get delivery options",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/getDeliveryOptions?fields=FULL&lang=en&refreshCart=false",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/getDeliveryOptions?fields=FULL&lang=en&refreshCart=false",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "CartsController.getDeliveryOptions. Mixed carts return shippingOptions[] (home/shipping modes) and collectionDetails[] (landside).",
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-delivery-get-delivery-options-get",
+      "folder" : "5. Flight & delivery",
+      "name" : "Get delivery options",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/getDeliveryOptions?fields=FULL&lang=en&refreshCart=false",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/getDeliveryOptions?fields=FULL&lang=en&refreshCart=false",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-delivery-create-cart-del-add-request-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Create delivery address",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/addresses/delivery?titleCode=mr&country.isocode=SG&line1=59 Tuas South Ave 1, 637401, Singapore&line2=Line 2&town=Singapore&postalCode=637401&phone=62988967&lang=en&firstName={{_firstName}}&lastName={{_lastName}}",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/addresses/delivery?titleCode=mr&country.isocode=SG&line1=59 Tuas South Ave 1, 637401, Singapore&line2=Line 2&town=Singapore&postalCode=637401&phone=62988967&lang=en&firstName={{_firstName}}&lastName={{_lastName}}",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : "CartsController.getDeliveryOptions. Mixed carts return shippingOptions[] (home/shipping modes) and collectionDetails[] (landside).",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-delivery-create-cart-del-add-request-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Create delivery address",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/addresses/delivery?titleCode=mr&country.isocode=SG&line1=59 Tuas South Ave 1, 637401, Singapore&line2=Line 2&town=Singapore&postalCode=637401&phone=62988967&lang=en&firstName={{_firstName}}&lastName={{_lastName}}",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/addresses/delivery?titleCode=mr&country.isocode=SG&line1=59 Tuas South Ave 1, 637401, Singapore&line2=Line 2&town=Singapore&postalCode=637401&phone=62988967&lang=en&firstName={{_firstName}}&lastName={{_lastName}}",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-delivery-save-delivery-details-auto-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save delivery details",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveDeliveryDetails",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveDeliveryDetails",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : "{\n  \"addressId\" : \"{{_addressId}}\",\n  \"shippingOptions\" : [\n    {\n      \"code\" : \"STANDARD\",\n      \"deliveryDetail\" : {\n        \"code\" : \"REGULAR\",\n        \"deliveryDate\" : \"2026-11-05T00:00:00\"\n      }\n    },\n    {\n      \"code\" : \"EXPRESS\",\n      \"deliveryDetail\" : {\n        \"code\" : \"NEXTDAY\",\n        \"deliveryDate\" : \"2026-11-02T00:00:00\",\n        \"deliverySlot\" : \"SLOT1\"\n      }\n    }\n  ]\n}",
-        "description" : "CartsController.saveDeliveryDetails. One shippingOptions row per getDeliveryOptions shipping mode. Do not put landside here.",
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-delivery-save-delivery-details-auto-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save delivery details",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveDeliveryDetails",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveDeliveryDetails",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-delivery-save-delivery-details-landside-post",
-        "folder" : "5. Flight & delivery",
-        "name" : "Save landside / collection",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveLandsideDeliveryInfo",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveLandsideDeliveryInfo",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : "{\n  \"code\" : \"Jewel L1 Collection Center\",\n  \"collectionDate\" : \"2024-12-20T00:00:00\",\n  \"collectionSlot\" : \"Collection slot1\",\n  \"contactNumber\" : \"81212447\"\n}",
-        "description" : "CagCartsController.saveLandSideCollectionInfo. Separate landside save. Map code, date, and slot from getDeliveryOptions collectionDetails.",
-        "expected_status" : 200
+      "body" : "{\n  \"addressId\" : \"{{_addressId}}\",\n  \"shippingOptions\" : [\n    {\n      \"code\" : \"STANDARD\",\n      \"deliveryDetail\" : {\n        \"code\" : \"REGULAR\",\n        \"deliveryDate\" : \"2026-11-05T00:00:00\"\n      }\n    },\n    {\n      \"code\" : \"EXPRESS\",\n      \"deliveryDetail\" : {\n        \"code\" : \"NEXTDAY\",\n        \"deliveryDate\" : \"2026-11-02T00:00:00\",\n        \"deliverySlot\" : \"SLOT1\"\n      }\n    }\n  ]\n}",
+      "description" : "CartsController.saveDeliveryDetails. One shippingOptions row per getDeliveryOptions shipping mode. Do not put landside here.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-delivery-save-delivery-details-landside-post",
+      "folder" : "5. Flight & delivery",
+      "name" : "Save landside / collection",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveLandsideDeliveryInfo",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/saveLandsideDeliveryInfo",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-cart-validate-carts-post",
-        "folder" : "6. Validate",
-        "name" : "Validate cart",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/validateCart?refreshCart=true",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/validateCart?refreshCart=true",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"code\" : \"Jewel L1 Collection Center\",\n  \"collectionDate\" : \"2024-12-20T00:00:00\",\n  \"collectionSlot\" : \"Collection slot1\",\n  \"contactNumber\" : \"81212447\"\n}",
+      "description" : "CagCartsController.saveLandSideCollectionInfo. Separate landside save. Map code, date, and slot from getDeliveryOptions collectionDetails.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-cart-validate-carts-post",
+      "folder" : "6. Validate",
+      "name" : "Validate cart",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/validateCart?refreshCart=true",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/validateCart?refreshCart=true",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-rewards-details-get",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "CR details",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/rewardDetails?fields=FULL",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/rewardDetails?fields=FULL",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "Changi Reward balance + cart earn (crPoints).",
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-rewards-details-get",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "CR details",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/rewardDetails?fields=FULL",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/rewardDetails?fields=FULL",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-rewards-apply-cr-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Apply CR points",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applyRewardPoints?fields=FULL",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applyRewardPoints?fields=FULL",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : "{\n  \"redemptionValue\" : 1,\n  \"redemptionCycle\" : \"CURRENT\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : "Changi Reward balance + cart earn (crPoints).",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-rewards-apply-cr-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Apply CR points",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applyRewardPoints?fields=FULL",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applyRewardPoints?fields=FULL",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-rewards-reset-cr-put",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Reset CR points",
-        "method" : "PUT",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/resetRewardPoints",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/resetRewardPoints",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : "{\n  \"redemptionValue\" : 1,\n  \"redemptionCycle\" : \"CURRENT\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-rewards-reset-cr-put",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Reset CR points",
+      "method" : "PUT",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/resetRewardPoints",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/resetRewardPoints",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-rewards-apply-skytrax-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Apply SkyTrax",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applySkyTraxVoucher?redemptionValue=1&fields=FULL",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applySkyTraxVoucher?redemptionValue=1&fields=FULL",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-rewards-apply-skytrax-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Apply SkyTrax",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applySkyTraxVoucher?redemptionValue=1&fields=FULL",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/applySkyTraxVoucher?redemptionValue=1&fields=FULL",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-rewards-redeem-skytrax-post",
-        "folder" : "7. CR & SkyTrax",
-        "name" : "Redeem SkyTrax voucher",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/redeemSkyTraxVoucher?fields=FULL",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/redeemSkyTraxVoucher?fields=FULL",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "Call before preparePayment / zero placeOrder if SkyTrax is applied.",
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-rewards-redeem-skytrax-post",
+      "folder" : "7. CR & SkyTrax",
+      "name" : "Redeem SkyTrax voucher",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/redeemSkyTraxVoucher?fields=FULL",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/redeemSkyTraxVoucher?fields=FULL",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-payment-6-1-1-prepare-payment-request-post",
-        "folder" : "8. Payment",
-        "name" : "Prepare payment (2C2P)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/preparePaymentRequest?fields=FULL&paymentType={{paymentType}}&encryptedValue={{encryptedValue}}&maskedCardNumber={{maskedCardNumber}}&expMonthCardInfo={{expMonthCardInfo}}&expYearCardInfo={{expYearCardInfo}}&storeCard=Y&isIPP=N&cardHolderName={{cardHolderName}}&lang=en",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/preparePaymentRequest?fields=FULL&paymentType={{paymentType}}&encryptedValue={{encryptedValue}}&maskedCardNumber={{maskedCardNumber}}&expMonthCardInfo={{expMonthCardInfo}}&expYearCardInfo={{expYearCardInfo}}&storeCard=Y&isIPP=N&cardHolderName={{cardHolderName}}&lang=en",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "Paste My2c2p encryptedValue from Checkout 3. Hub will not send PAN. respCode 1001 redirects to 2C2P.",
-        "expected_status" : 200
+      "body" : null,
+      "description" : "Call before preparePayment / zero placeOrder if SkyTrax is applied.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-payment-6-1-1-prepare-payment-request-post",
+      "folder" : "8. Payment",
+      "name" : "Prepare payment (2C2P)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/preparePaymentRequest?fields=FULL&paymentType={{paymentType}}&encryptedValue={{encryptedValue}}&maskedCardNumber={{maskedCardNumber}}&expMonthCardInfo={{expMonthCardInfo}}&expYearCardInfo={{expYearCardInfo}}&storeCard=Y&isIPP=N&cardHolderName={{cardHolderName}}&lang=en",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/carts/{{_cartId}}/preparePaymentRequest?fields=FULL&paymentType={{paymentType}}&encryptedValue={{encryptedValue}}&maskedCardNumber={{maskedCardNumber}}&expMonthCardInfo={{expMonthCardInfo}}&expYearCardInfo={{expYearCardInfo}}&storeCard=Y&isIPP=N&cardHolderName={{cardHolderName}}&lang=en",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-orders-place-order-post",
-        "folder" : "8. Payment",
-        "name" : "Place order (zero payable)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders?cartId={{_cartId}}&lang=en&fields=FULL",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders?cartId={{_cartId}}&lang=en&fields=FULL",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "OCC OrdersController.placeOrder when amount payable is 0. Not 2C2P /orders/backEndPlaceOrder.",
-        "expected_status" : 201
+      "body" : null,
+      "description" : "Paste My2c2p encryptedValue from Checkout 3. Hub will not send PAN. respCode 1001 redirects to 2C2P.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-orders-place-order-post",
+      "folder" : "8. Payment",
+      "name" : "Place order (zero payable)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders?cartId={{_cartId}}&lang=en&fields=FULL",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders?cartId={{_cartId}}&lang=en&fields=FULL",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-payment-6-1-4-front-end-validate-post",
-        "folder" : "8. Payment",
-        "name" : "2C2P callback (frontEndValidate)",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/frontEndValidate?cartId={{_cartId}}&lang=en&fields=BASIC&response={{_paymentResponse}}",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/frontEndValidate?cartId={{_cartId}}&lang=en&fields=BASIC&response={{_paymentResponse}}",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : "Paste the 2C2P payment response. Not a fake bank.",
-        "expected_status" : 200
+      "body" : null,
+      "description" : "OCC OrdersController.placeOrder when amount payable is 0. Not 2C2P /orders/backEndPlaceOrder.",
+      "expected_status" : 201
+    }, {
+      "id" : "occ-payment-6-1-4-front-end-validate-post",
+      "folder" : "8. Payment",
+      "name" : "2C2P callback (frontEndValidate)",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/frontEndValidate?cartId={{_cartId}}&lang=en&fields=BASIC&response={{_paymentResponse}}",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/frontEndValidate?cartId={{_cartId}}&lang=en&fields=BASIC&response={{_paymentResponse}}",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-orders-check-order-api-get",
-        "folder" : "8. Payment",
-        "name" : "Check order",
-        "method" : "GET",
-        "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/checkOrder?cartId={{_cartId}}&lang=en&fields=BASIC",
-        "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/checkOrder?cartId={{_cartId}}&lang=en&fields=BASIC",
-        "headers" : {
-          "Authorization" : "Bearer {{token}}"
-        },
-        "body" : null,
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : "Paste the 2C2P payment response. Not a fake bank.",
+      "expected_status" : 200
+    }, {
+      "id" : "occ-orders-check-order-api-get",
+      "folder" : "8. Payment",
+      "name" : "Check order",
+      "method" : "GET",
+      "path" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/checkOrder?cartId={{_cartId}}&lang=en&fields=BASIC",
+      "url" : "{{occWs}}/cag/users/{{_encodedUid}}/orders/checkOrder?cartId={{_cartId}}&lang=en&fields=BASIC",
+      "headers" : {
+        "Authorization" : "Bearer {{token}}"
       },
-      {
-        "id" : "occ-customer-register-customer-post",
-        "folder" : "4. Cart",
-        "name" : "Register customer",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users?FIELDS=FULL",
-        "url" : "{{occWs}}/cag/users?FIELDS=FULL",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{access_token}}"
-        },
-        "body" : "{\n  \"consent_email\" : \"True\",\n  \"consent_sms\" : \"True\",\n  \"countryCode\" : \"+65\",\n  \"dob\" : \"1998-05-05\",\n  \"firstName\" : \"Vinay\",\n  \"gender\" : \"Male\",\n  \"lastName\" : \"Vinnu\",\n  \"ocidLang\" : \"en\",\n  \"phone_num\" : \"87878787\",\n  \"residential_country\" : \"SG\",\n  \"titleCode\" : \"\",\n  \"uid\" : \"v9vi99@gmail.com\",\n  \"password\" : \"Cag@1234\",\n  \"nationality\" : \"SG\",\n  \"minorUser\" : \"true\",\n  \"passportNumber\" : \"B9584954\"\n}",
-        "description" : null,
-        "expected_status" : 200
+      "body" : null,
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-customer-register-customer-post",
+      "folder" : "4. Cart",
+      "name" : "Register customer",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users?FIELDS=FULL",
+      "url" : "{{occWs}}/cag/users?FIELDS=FULL",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{access_token}}"
       },
-      {
-        "id" : "occ-guest-create-user-post",
-        "folder" : "4. Cart",
-        "name" : "Create guest user",
-        "method" : "POST",
-        "path" : "{{occWs}}/cag/users/?fields=DEFAULT",
-        "url" : "{{occWs}}/cag/users/?fields=DEFAULT",
-        "headers" : {
-          "Content-Type" : "application/json",
-          "Authorization" : "Bearer {{access_token}}"
-        },
-        "body" : "{\n  \"cartGUID\" : \"{{_guid}}\",\n  \"countryCode\" : \"+65\",\n  \"dob\" : \"2000-01-01\",\n  \"firstName\" : \"HB{{_firstName}}\",\n  \"gender\" : \"Male\",\n  \"lastName\" : \"{{_lastName}}\",\n  \"minorUser\" : false,\n  \"nationality\" : \"SG\",\n  \"ocidLang\" : \"en\",\n  \"passportNumber\" : \"B9584954\",\n  \"phone_num\" : \"95489359\",\n  \"residential_country\" : \"SG\",\n  \"titleCode\" : \"\",\n  \"uid\" : \"{{_uid}}\"\n}",
-        "description" : null,
-        "expected_status" : 200
-      }
-    ]
+      "body" : "{\n  \"consent_email\" : \"True\",\n  \"consent_sms\" : \"True\",\n  \"countryCode\" : \"+65\",\n  \"dob\" : \"1998-05-05\",\n  \"firstName\" : \"Vinay\",\n  \"gender\" : \"Male\",\n  \"lastName\" : \"Vinnu\",\n  \"ocidLang\" : \"en\",\n  \"phone_num\" : \"87878787\",\n  \"residential_country\" : \"SG\",\n  \"titleCode\" : \"\",\n  \"uid\" : \"v9vi99@gmail.com\",\n  \"password\" : \"Cag@1234\",\n  \"nationality\" : \"SG\",\n  \"minorUser\" : \"true\",\n  \"passportNumber\" : \"B9584954\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    }, {
+      "id" : "occ-guest-create-user-post",
+      "folder" : "4. Cart",
+      "name" : "Create guest user",
+      "method" : "POST",
+      "path" : "{{occWs}}/cag/users/?fields=DEFAULT",
+      "url" : "{{occWs}}/cag/users/?fields=DEFAULT",
+      "headers" : {
+        "Content-Type" : "application/json",
+        "Authorization" : "Bearer {{access_token}}"
+      },
+      "body" : "{\n  \"cartGUID\" : \"{{_guid}}\",\n  \"countryCode\" : \"+65\",\n  \"dob\" : \"2000-01-01\",\n  \"firstName\" : \"HB{{_firstName}}\",\n  \"gender\" : \"Male\",\n  \"lastName\" : \"{{_lastName}}\",\n  \"minorUser\" : false,\n  \"nationality\" : \"SG\",\n  \"ocidLang\" : \"en\",\n  \"passportNumber\" : \"B9584954\",\n  \"phone_num\" : \"95489359\",\n  \"residential_country\" : \"SG\",\n  \"titleCode\" : \"\",\n  \"uid\" : \"{{_uid}}\"\n}",
+      "description" : null,
+      "expected_status" : 200
+    } ]
   }, {
     "id" : "hybris-mw",
     "name" : "Hybris middleware (OCC)",

@@ -1,6 +1,6 @@
 package com.automationhub.config;
 
-import com.automationhub.entity.TestRun;
+import com.automationhub.automation.run.TestRun;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
